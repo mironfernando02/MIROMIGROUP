@@ -1,14 +1,13 @@
 // ============================================================
 // Miromi Group Online Store — Main Application (ES Module)
-// Compatible with existing Firestore `products` collection:
-// { name, price, category, description, image, createdAt, updatedAt, inStock? }
+// Secure Firebase Email/Password Admin Auth + Existing `products` Schema
 // ============================================================
 
 import { firebaseConfig, USE_FIREBASE_EMAIL_AUTH, isFirebaseConfigured } from './firebase-config.js';
 
 const USE_FIREBASE = isFirebaseConfigured();
 
-// LocalStorage Keys (used when Firebase is not yet configured)
+// LocalStorage Keys (fallback if Firebase is not configured)
 const LS_PRODUCTS = 'miromi_products_v2';
 const LS_ORDERS = 'miromi_orders_v2';
 const LS_SETTINGS = 'miromi_settings_v2';
@@ -18,6 +17,8 @@ const LS_CART = 'miromi_cart_v2';
 let fbDb = null;
 let fbAuth = null;
 let fbApi = null;
+let unsubOrders = null;
+let currentAdminUser = null;
 
 // App State
 let products = [];
@@ -108,7 +109,6 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
-// Safely convert Firestore Timestamp, Date, ISO string, or Number to milliseconds
 function toMillis(ts) {
   if (!ts) return 0;
   if (typeof ts === 'number') return ts;
@@ -118,8 +118,6 @@ function toMillis(ts) {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-// Normalize a product document from Firestore or LocalStorage
-// Supports both `image` (your existing schema) and `imageUrl`, and defaults missing `inStock` to true
 function normalizeProduct(docId, raw) {
   return {
     id: docId,
@@ -175,6 +173,7 @@ function hideLoading() {
 // ============================================================
 async function init() {
   setText('footer-year', String(new Date().getFullYear()));
+  ensureAdminLogoutButton();
   loadCart();
   bindEvents();
 
@@ -188,6 +187,26 @@ async function init() {
   }
 }
 
+// Injects a Logout button in the Admin Header next to "Back to Store" (no HTML edit needed)
+function ensureAdminLogoutButton() {
+  const exitBtn = $('exit-admin-btn');
+  if (!exitBtn || $('admin-logout-btn')) return;
+  const wrap = document.createElement('div');
+  wrap.style.display = 'flex';
+  wrap.style.alignItems = 'center';
+  wrap.style.gap = '8px';
+
+  const logoutBtn = document.createElement('button');
+  logoutBtn.type = 'button';
+  logoutBtn.id = 'admin-logout-btn';
+  logoutBtn.className = 'btn btn-danger btn-sm hidden';
+  logoutBtn.textContent = 'Logout';
+
+  exitBtn.parentNode.insertBefore(wrap, exitBtn);
+  wrap.appendChild(exitBtn);
+  wrap.appendChild(logoutBtn);
+}
+
 async function initFirebase() {
   try {
     const appMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
@@ -199,7 +218,7 @@ async function initFirebase() {
     fbAuth = authMod.getAuth(app);
     fbApi = { ...authMod, ...fsMod };
 
-    // 1. Real-time Products listener (reads your existing `products` collection!)
+    // 1. Public Products listener
     fbApi.onSnapshot(
       fbApi.collection(fbDb, 'products'),
       (snap) => {
@@ -213,12 +232,12 @@ async function initFirebase() {
       },
       (err) => {
         console.error('Products read error:', err);
-        showToast('Could not load products from Firebase. Check Firestore rules.', 'error');
+        showToast('Could not load products. Check Firestore rules.', 'error');
         hideLoading();
       }
     );
 
-    // 2. Real-time Settings listener (`settings/store`)
+    // 2. Public Store Settings listener (`settings/store`)
     fbApi.onSnapshot(
       fbApi.doc(fbDb, 'settings', 'store'),
       (docSnap) => {
@@ -230,18 +249,26 @@ async function initFirebase() {
       (err) => console.warn('Settings listener warning:', err)
     );
 
-    // 3. Real-time Orders listener (`orders`)
-    fbApi.onSnapshot(
-      fbApi.collection(fbDb, 'orders'),
-      (snap) => {
-        orders = snap.docs
-          .map((d) => ({ id: d.id, ...d.data(), createdAtMs: toMillis(d.data().createdAt) }))
-          .sort((a, b) => b.createdAtMs - a.createdAtMs);
-        renderAdminOrders();
-        updateAdminStats();
-      },
-      (err) => console.warn('Orders listener warning:', err)
-    );
+    // 3. Auth State Listener — Orders are ONLY loaded when Admin is signed in!
+    if (USE_FIREBASE_EMAIL_AUTH) {
+      fbApi.onAuthStateChanged(fbAuth, (user) => {
+        currentAdminUser = user || null;
+        const logoutBtn = $('admin-logout-btn');
+        if (logoutBtn) logoutBtn.classList.toggle('hidden', !user);
+
+        if (user) {
+          subscribeToOrders();
+        } else {
+          unsubscribeFromOrders();
+          orders = [];
+          renderAdminOrders();
+          updateAdminStats();
+        }
+      });
+    } else {
+      // PIN fallback mode
+      subscribeToOrders();
+    }
   } catch (err) {
     console.error('Firebase init failed:', err);
     showToast('Firebase connection failed. Switching to Local Demo Mode.', 'error');
@@ -249,6 +276,30 @@ async function initFirebase() {
     applySettingsToUI();
     renderStorefront();
     hideLoading();
+  }
+}
+
+function subscribeToOrders() {
+  if (!USE_FIREBASE || !fbDb || unsubOrders) return;
+  unsubOrders = fbApi.onSnapshot(
+    fbApi.collection(fbDb, 'orders'),
+    (snap) => {
+      orders = snap.docs
+        .map((d) => ({ id: d.id, ...d.data(), createdAtMs: toMillis(d.data().createdAt) }))
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      renderAdminOrders();
+      updateAdminStats();
+    },
+    (err) => {
+      console.warn('Orders listener warning:', err);
+    }
+  );
+}
+
+function unsubscribeFromOrders() {
+  if (typeof unsubOrders === 'function') {
+    unsubOrders();
+    unsubOrders = null;
   }
 }
 
@@ -299,7 +350,15 @@ function applySettingsToUI() {
   setText('footer-whatsapp-display', `📞 ${localNum}`);
 
   if ($('set-whatsapp')) $('set-whatsapp').value = storeSettings.whatsappNumber || '';
-  if ($('set-pin')) $('set-pin').value = storeSettings.adminPin || '1234';
+  if ($('set-pin')) {
+    $('set-pin').value = storeSettings.adminPin || '1234';
+    // Hide PIN field when using Firebase Email/Password auth
+    const pinFieldWrap = $('set-pin').closest('.field');
+    if (pinFieldWrap) {
+      pinFieldWrap.classList.toggle('hidden', USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH);
+      $('set-pin').required = !(USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH);
+    }
+  }
   if ($('set-delivery-note')) $('set-delivery-note').value = storeSettings.deliveryNote || '';
   if ($('set-bank-name')) $('set-bank-name').value = storeSettings.bankName || '';
   if ($('set-bank-accname')) $('set-bank-accname').value = storeSettings.bankAccName || '';
@@ -607,12 +666,18 @@ async function submitOrder(channel) {
 // Admin Panel
 // ============================================================
 function openAdminLogin() {
+  // If already signed in via Firebase Auth, open dashboard directly
+  if (USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH && currentAdminUser) {
+    enterAdminDashboard();
+    return;
+  }
+
   const badge = $('admin-mode-badge');
   const pinForm = $('admin-pin-form');
   const fbForm = $('admin-fb-form');
 
   if (USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH) {
-    badge.textContent = 'Live Cloud Mode (Firebase Auth)';
+    badge.textContent = 'Secure Admin Login (Email & Password)';
     badge.className = 'mode-tag live';
     fbForm.classList.remove('hidden');
     pinForm.classList.add('hidden');
@@ -631,7 +696,17 @@ function enterAdminDashboard() {
   closeOverlay('admin-pin-modal');
   $('storefront-view').classList.add('hidden');
   $('admin-view').classList.remove('hidden');
-  setText('admin-connection-status', USE_FIREBASE ? 'Connected to Firebase Cloud' : 'Local Demo Mode');
+
+  const statusText = USE_FIREBASE
+    ? currentAdminUser?.email
+      ? `Signed in as ${currentAdminUser.email}`
+      : 'Connected to Firebase Cloud'
+    : 'Local Demo Mode';
+  setText('admin-connection-status', statusText);
+
+  const logoutBtn = $('admin-logout-btn');
+  if (logoutBtn) logoutBtn.classList.toggle('hidden', !(USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH && currentAdminUser));
+
   switchAdminTab('dashboard');
   renderAdminProducts();
   renderAdminOrders();
@@ -781,7 +856,6 @@ function handleImageUpload(file) {
 async function saveProductForm(e) {
   e.preventDefault();
   const id = $('prod-id').value;
-  // Matches your exact Firestore schema: category, description, image, name, price, inStock, createdAt, updatedAt
   const payload = {
     name: $('prod-name').value.trim(),
     price: Number($('prod-price').value) || 0,
@@ -820,7 +894,7 @@ async function saveProductForm(e) {
     closeOverlay('product-form-modal');
   } catch (err) {
     console.error('Save product error:', err);
-    showToast('Failed to save product.', 'error');
+    showToast('Failed to save product. Make sure you are signed in.', 'error');
   }
 }
 
@@ -1016,12 +1090,10 @@ async function saveStoreSettings(e) {
 // Event Listeners
 // ============================================================
 function bindEvents() {
-  // Close modals/drawers
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => closeOverlay(btn.dataset.closeModal));
   });
 
-  // Search inputs
   const onSearch = (e) => {
     searchQuery = e.target.value;
     if ($('search-input-desktop')) $('search-input-desktop').value = searchQuery;
@@ -1031,7 +1103,6 @@ function bindEvents() {
   $('search-input-desktop')?.addEventListener('input', onSearch);
   $('search-input-mobile')?.addEventListener('input', onSearch);
 
-  // Reset filters
   const resetFilters = () => {
     activeCategory = 'All';
     searchQuery = '';
@@ -1042,13 +1113,11 @@ function bindEvents() {
   $('brand-reset-btn')?.addEventListener('click', resetFilters);
   $('empty-reset-btn')?.addEventListener('click', resetFilters);
 
-  // Hero WhatsApp
   $('hero-whatsapp-btn')?.addEventListener('click', () => {
     const msg = 'Hello Miromi Group! I would like to inquire about your products.';
     window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(msg)}`, '_blank');
   });
 
-  // Product Detail Modal actions
   $('detail-qty-minus')?.addEventListener('click', () => {
     detailQty = Math.max(1, detailQty - 1);
     setText('detail-qty', String(detailQty));
@@ -1069,7 +1138,6 @@ function bindEvents() {
     window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(msg)}`, '_blank');
   });
 
-  // Cart & Checkout
   $('open-cart-btn')?.addEventListener('click', () => {
     updateCartUI();
     openOverlay('cart-drawer-backdrop');
@@ -1084,8 +1152,9 @@ function bindEvents() {
     window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(lastConfirmedOrderMessage)}`, '_blank');
   });
 
-  // Admin Login & Navigation
+  // Admin Login & Logout
   $('open-admin-btn')?.addEventListener('click', openAdminLogin);
+
   $('admin-pin-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const entered = $('admin-pin-input').value.trim();
@@ -1095,26 +1164,48 @@ function bindEvents() {
       showToast('Incorrect PIN. Please try again.', 'error');
     }
   });
+
   $('admin-fb-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const email = $('admin-fb-email').value.trim();
+    const password = $('admin-fb-password').value;
     try {
-      await fbApi.signInWithEmailAndPassword(fbAuth, $('admin-fb-email').value.trim(), $('admin-fb-password').value);
+      const cred = await fbApi.signInWithEmailAndPassword(fbAuth, email, password);
+      currentAdminUser = cred.user;
       $('admin-fb-password').value = '';
+      subscribeToOrders();
       enterAdminDashboard();
+      showToast('Signed in successfully!');
     } catch (err) {
-      showToast('Login failed: ' + err.message, 'error');
+      console.error('Auth error:', err);
+      showToast('Invalid email or password.', 'error');
     }
   });
+
   $('exit-admin-btn')?.addEventListener('click', () => {
     $('admin-view').classList.add('hidden');
     $('storefront-view').classList.remove('hidden');
+  });
+
+  $('admin-logout-btn')?.addEventListener('click', async () => {
+    try {
+      if (USE_FIREBASE && fbAuth) {
+        await fbApi.signOut(fbAuth);
+      }
+      currentAdminUser = null;
+      unsubscribeFromOrders();
+      $('admin-view').classList.add('hidden');
+      $('storefront-view').classList.remove('hidden');
+      showToast('Logged out successfully', 'info');
+    } catch (err) {
+      console.error('Logout error:', err);
+    }
   });
 
   document.querySelectorAll('.admin-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchAdminTab(btn.dataset.adminTab));
   });
 
-  // Admin Quick Actions & Forms
   $('quick-add-product-btn')?.addEventListener('click', () => openProductFormModal());
   $('add-product-btn')?.addEventListener('click', () => openProductFormModal());
   $('quick-manage-orders-btn')?.addEventListener('click', () => switchAdminTab('orders'));
@@ -1124,7 +1215,6 @@ function bindEvents() {
   $('admin-settings-form')?.addEventListener('submit', saveStoreSettings);
 }
 
-// Start App
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
 } else {
