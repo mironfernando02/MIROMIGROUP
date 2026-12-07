@@ -15,7 +15,15 @@ const firebaseConfig = {
   appId: "1:163428893853:web:82010b4b3155a396574074",
   measurementId: "G-5QFZ3L4WKN"
 };
-
-// Initialize Firebase
+export const USE_FIREBASE_EMAIL_AUTH = true;
+export function isFirebaseConfigured() {
+  return Boolean(
+    firebaseConfig &&
+    firebaseConfig.apiKey &&
+    firebaseConfig.apiKey !== "AIzaSyD87LxpfecH1pgb9pJsAnvnHuiifJH-BpU" &&
+    firebaseConfig.projectId &&
+    firebaseConfig.projectId !== "miromi-group-a5c9c"
+  );
+}
 const app = initializeApp(firebaseConfig);
 const analytics = getAnalytics(app);
