@@ -1,23 +1,21 @@
-// Firebase Console එකෙන් ගන්නා ඔයාගේ Web App config විස්තර මෙතනට paste කරන්න.
-// මේ විස්තර දානකම් වෙබ්සයිට් එක Local Mode එකේ වැඩ කරයි.
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
 
-export const appId = 'miromi-group-store';
-
-export const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyD87LxpfecH1pgb9pJsAnvnHuiifJH-BpU",
+  authDomain: "miromi-group-a5c9c.firebaseapp.com",
+  projectId: "miromi-group-a5c9c",
+  storageBucket: "miromi-group-a5c9c.firebasestorage.app",
+  messagingSenderId: "163428893853",
+  appId: "1:163428893853:web:82010b4b3155a396574074",
+  measurementId: "G-5QFZ3L4WKN"
 };
 
-export function isFirebaseConfigured() {
-  return (
-    firebaseConfig &&
-    firebaseConfig.apiKey &&
-    firebaseConfig.apiKey !== "YOUR_API_KEY" &&
-    firebaseConfig.projectId &&
-    firebaseConfig.projectId !== "YOUR_PROJECT_ID"
-  );
-}
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
