@@ -1,149 +1,180 @@
 // ============================================================
-// Miromi Group Online Store — Main Application Logic
-// Supports both Firebase (Live Cloud) and Local Demo Mode
+// Miromi Group Online Store — Main Application (ES Module)
+// Compatible with existing Firestore `products` collection:
+// { name, price, category, description, image, createdAt, updatedAt, inStock? }
 // ============================================================
 
-import { firebaseConfig, isFirebaseConfigured } from './firebase-config.js';
+import { firebaseConfig, USE_FIREBASE_EMAIL_AUTH, isFirebaseConfigured } from './firebase-config.js';
 
-// Firebase dynamic imports (only loaded if firebase-config.js is configured)
-let fbAuth = null;
-let fbDb = null;
-let fbMod = null;
 const USE_FIREBASE = isFirebaseConfigured();
 
-// LocalStorage Keys
-const LS_PRODUCTS = 'miromi_products_v1';
-const LS_ORDERS = 'miromi_orders_v1';
-const LS_SETTINGS = 'miromi_settings_v1';
-const LS_CART = 'miromi_cart_v1';
+// LocalStorage Keys (used when Firebase is not yet configured)
+const LS_PRODUCTS = 'miromi_products_v2';
+const LS_ORDERS = 'miromi_orders_v2';
+const LS_SETTINGS = 'miromi_settings_v2';
+const LS_CART = 'miromi_cart_v2';
 
-// Default Settings
-const DEFAULT_SETTINGS = {
-  storeName: 'Miromi Group',
-  whatsapp: '0770343906',
-  announcement: 'Islandwide Delivery Available • Cash on Delivery & Bank Transfer • WhatsApp: 077 034 3906',
-  bankDetails: 'Bank: Commercial Bank\nAccount Name: Miromi Group\nAccount No: Update in Admin Settings\nBranch: Colombo',
+// Firebase runtime handles
+let fbDb = null;
+let fbAuth = null;
+let fbApi = null;
+
+// App State
+let products = [];
+let orders = [];
+let cart = [];
+let activeCategory = 'All';
+let searchQuery = '';
+let selectedDetailProduct = null;
+let detailQty = 1;
+let lastConfirmedOrderMessage = '';
+
+let storeSettings = {
+  whatsappNumber: '94770343906',
+  deliveryNote: 'Delivery fee will be calculated and confirmed based on your location.',
+  bankName: 'Commercial Bank of Ceylon',
+  bankAccName: 'Miromi Group',
+  bankAccNo: 'Please confirm via WhatsApp',
+  bankBranch: 'Colombo',
   adminPin: '1234'
 };
 
-// Clean SVG Placeholder Generator (never breaks offline)
-function makePlaceholderImg(title, bg1, bg2) {
-  const safeTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').slice(0, 28);
+// Built-in SVG Placeholder (works offline, never 404s)
+function getFallbackImage(title = 'Miromi Product') {
+  const safe = String(title).replace(/&/g, '&amp;').replace(/</g, '&lt;').slice(0, 26);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs>
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#0d9488"/></linearGradient></defs>
     <rect width="600" height="450" fill="url(#g)"/>
-    <circle cx="300" cy="180" r="64" fill="rgba(255,255,255,0.16)"/>
-    <text x="300" y="196" text-anchor="middle" font-size="52" fill="#ffffff" font-family="sans-serif">💧</text>
-    <text x="300" y="295" text-anchor="middle" font-size="24" font-weight="700" fill="#ffffff" font-family="sans-serif">${safeTitle}</text>
-    <text x="300" y="330" text-anchor="middle" font-size="15" fill="rgba(255,255,255,0.8)" font-family="sans-serif">Miromi Group • Sri Lanka</text>
+    <text x="300" y="210" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff" font-family="sans-serif">${safe}</text>
+    <text x="300" y="250" text-anchor="middle" font-size="14" fill="#99f6e4" font-family="sans-serif">Miromi Group • Sri Lanka</text>
   </svg>`;
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
-const SAMPLE_PRODUCTS = [
+const SEED_PRODUCTS = [
   {
-    id: 'prod_1',
-    name: '5-Stage Domestic RO Water Filter',
-    price: 38500,
+    id: 'seed_1',
+    name: '5-Stage RO Water Purifier System',
     category: 'Water Filters',
-    description: 'Complete 5-stage Reverse Osmosis domestic water purification system with storage tank and stainless steel faucet. Ideal for Sri Lankan drinking water.',
-    image: makePlaceholderImg('5-Stage RO Water Filter', '#0284c7', '#0f172a'),
-    inStock: true
+    price: 45000,
+    inStock: true,
+    description: 'Complete 5-stage Reverse Osmosis water purification system with storage tank and stainless steel faucet.',
+    image: getFallbackImage('5-Stage RO Purifier'),
+    createdAt: Date.now()
   },
   {
-    id: 'prod_2',
-    name: 'Under-Sink UV + UF Water Purifier',
-    price: 24500,
-    category: 'Water Filters',
-    description: 'Compact under-sink UV & Ultrafiltration purifier. Removes bacteria, sediment, and odor while preserving essential minerals.',
-    image: makePlaceholderImg('Under-Sink UV Purifier', '#0369a1', '#065f46'),
-    inStock: true
-  },
-  {
-    id: 'prod_3',
-    name: '10-Inch PP Sediment Filter Cartridge (5 Micron)',
-    price: 650,
+    id: 'seed_2',
+    name: '10-Inch PP Sediment Filter Cartridge',
     category: 'Filter Accessories',
-    description: 'Universal 10-inch spun polypropylene sediment cartridge. Removes rust, sand, silt, and dirt particles.',
-    image: makePlaceholderImg('10" Sediment Cartridge', '#0d9488', '#0f172a'),
-    inStock: true
+    price: 950,
+    inStock: true,
+    description: 'Standard 10-inch 5-micron polypropylene sediment filter cartridge. Removes rust, sand, and dirt particles.',
+    image: getFallbackImage('10-Inch PP Sediment'),
+    createdAt: Date.now() - 1000
   },
   {
-    id: 'prod_4',
-    name: 'CTO Activated Carbon Block Cartridge',
-    price: 1150,
+    id: 'seed_3',
+    name: 'CTO Carbon Block Replacement Filter',
     category: 'Filter Accessories',
-    description: 'High-grade coconut shell carbon block filter for removing chlorine, bad taste, and unpleasant odors.',
-    image: makePlaceholderImg('CTO Carbon Cartridge', '#059669', '#064e3b'),
-    inStock: true
-  },
-  {
-    id: 'prod_5',
-    name: '75 GPD RO Membrane Element',
-    price: 4800,
-    category: 'Filter Accessories',
-    description: 'High-rejection 75 GPD Reverse Osmosis membrane compatible with standard domestic RO housings.',
-    image: makePlaceholderImg('75 GPD RO Membrane', '#2563eb', '#1e293b'),
-    inStock: true
-  },
-  {
-    id: 'prod_6',
-    name: 'Digital TDS Water Quality Meter',
-    price: 2200,
-    category: 'Filter Accessories',
-    description: 'Instant digital TDS & temperature tester to check drinking water purity and know when to change filter cartridges.',
-    image: makePlaceholderImg('Digital TDS Meter', '#475569', '#0f172a'),
-    inStock: true
+    price: 1450,
+    inStock: true,
+    description: 'High-grade activated carbon block (CTO) 10-inch replacement cartridge for chlorine and odor removal.',
+    image: getFallbackImage('CTO Carbon Block'),
+    createdAt: Date.now() - 2000
   }
 ];
 
-// App State
-let state = {
-  products: [],
-  orders: [],
-  settings: { ...DEFAULT_SETTINGS },
-  cart: [],
-  activeCategory: 'All',
-  searchQuery: '',
-  isAdminLoggedIn: false,
-  uploadedImageBase64: ''
-};
-
-// Helpers
+// ============================================================
+// Safe DOM & Formatting Helpers
+// ============================================================
 const $ = (id) => document.getElementById(id);
 
-function formatLKR(amount) {
-  return 'Rs. ' + Number(amount || 0).toLocaleString('en-LK');
+function setText(id, val) {
+  const el = $(id);
+  if (el) el.textContent = val;
 }
 
-function formatWhatsAppNumber(raw) {
-  let digits = String(raw || '0770343906').replace(/\D/g, '');
+function formatLKR(amount) {
+  return 'Rs. ' + (Number(amount) || 0).toLocaleString('en-LK');
+}
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+// Safely convert Firestore Timestamp, Date, ISO string, or Number to milliseconds
+function toMillis(ts) {
+  if (!ts) return 0;
+  if (typeof ts === 'number') return ts;
+  if (typeof ts === 'object' && typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts === 'object' && typeof ts.seconds === 'number') return ts.seconds * 1000;
+  const parsed = Date.parse(ts);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+// Normalize a product document from Firestore or LocalStorage
+// Supports both `image` (your existing schema) and `imageUrl`, and defaults missing `inStock` to true
+function normalizeProduct(docId, raw) {
+  return {
+    id: docId,
+    name: raw.name || 'Unnamed Product',
+    category: raw.category || 'Other',
+    price: Number(raw.price) || 0,
+    description: raw.description || '',
+    image: raw.image || raw.imageUrl || '',
+    inStock: raw.inStock !== false,
+    createdAtMs: toMillis(raw.createdAt),
+    updatedAtMs: toMillis(raw.updatedAt)
+  };
+}
+
+function formatWhatsAppPhone(raw) {
+  let digits = String(raw || '94770343906').replace(/[^0-9]/g, '');
   if (digits.startsWith('0')) digits = '94' + digits.slice(1);
-  if (!digits.startsWith('94') && digits.length === 9) digits = '94' + digits;
+  else if (!digits.startsWith('94') && digits.length === 9) digits = '94' + digits;
   return digits;
 }
 
-function showToast(msg) {
-  const el = $('toast');
-  el.textContent = msg;
-  el.classList.remove('hidden');
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.add('hidden'), 2800);
+function showToast(message, type = 'success') {
+  const container = $('toast-container');
+  if (!container) return;
+  const toast = document.createElement('div');
+  toast.className = `toast-item toast-${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(-6px)';
+    setTimeout(() => toast.remove(), 260);
+  }, 3000);
 }
 
-function openModal(id) {
-  $(id).classList.remove('hidden');
+function openOverlay(id) {
+  const el = $(id);
+  if (el) el.classList.remove('hidden');
 }
 
-function closeModal(id) {
-  $(id).classList.add('hidden');
+function closeOverlay(id) {
+  const el = $(id);
+  if (el) el.classList.add('hidden');
+}
+
+function hideLoading() {
+  const overlay = $('loading-overlay');
+  if (overlay) overlay.classList.add('hidden');
 }
 
 // ============================================================
 // Initialization
 // ============================================================
 async function init() {
-  $('currentYear').textContent = new Date().getFullYear();
+  setText('footer-year', String(new Date().getFullYear()));
   loadCart();
   bindEvents();
 
@@ -151,846 +182,951 @@ async function init() {
     await initFirebase();
   } else {
     loadLocalData();
-    renderAll();
+    applySettingsToUI();
+    renderStorefront();
+    hideLoading();
   }
 }
 
 async function initFirebase() {
   try {
-    const appMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
-    const authMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
-    const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+    const appMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
+    const authMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
+    const fsMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
     const app = appMod.initializeApp(firebaseConfig);
-    fbAuth = authMod.getAuth(app);
     fbDb = fsMod.getFirestore(app);
-    fbMod = { ...authMod, ...fsMod };
+    fbAuth = authMod.getAuth(app);
+    fbApi = { ...authMod, ...fsMod };
 
-    // Listen to Products in real-time
-    fbMod.onSnapshot(fbMod.collection(fbDb, 'products'), (snap) => {
-      state.products = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      renderCategories();
-      renderProducts();
-      renderAdminProducts();
-    });
-
-    // Listen to Store Settings
-    fbMod.onSnapshot(fbMod.doc(fbDb, 'settings', 'store'), (docSnap) => {
-      if (docSnap.exists()) {
-        state.settings = { ...DEFAULT_SETTINGS, ...docSnap.data() };
+    // 1. Real-time Products listener (reads your existing `products` collection!)
+    fbApi.onSnapshot(
+      fbApi.collection(fbDb, 'products'),
+      (snap) => {
+        products = snap.docs
+          .map((d) => normalizeProduct(d.id, d.data()))
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+        renderStorefront();
+        renderAdminProducts();
+        updateAdminStats();
+        hideLoading();
+      },
+      (err) => {
+        console.error('Products read error:', err);
+        showToast('Could not load products from Firebase. Check Firestore rules.', 'error');
+        hideLoading();
       }
-      applySettingsToUI();
-    });
+    );
 
-    // Auth state listener
-    fbMod.onAuthStateChanged(fbAuth, (user) => {
-      state.isAdminLoggedIn = !!user;
-      if (user) {
-        subscribeAdminOrders();
-      }
-    });
+    // 2. Real-time Settings listener (`settings/store`)
+    fbApi.onSnapshot(
+      fbApi.doc(fbDb, 'settings', 'store'),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          storeSettings = { ...storeSettings, ...docSnap.data() };
+        }
+        applySettingsToUI();
+      },
+      (err) => console.warn('Settings listener warning:', err)
+    );
+
+    // 3. Real-time Orders listener (`orders`)
+    fbApi.onSnapshot(
+      fbApi.collection(fbDb, 'orders'),
+      (snap) => {
+        orders = snap.docs
+          .map((d) => ({ id: d.id, ...d.data(), createdAtMs: toMillis(d.data().createdAt) }))
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+        renderAdminOrders();
+        updateAdminStats();
+      },
+      (err) => console.warn('Orders listener warning:', err)
+    );
   } catch (err) {
-    console.error('Firebase init error:', err);
-    showToast('Firebase connection failed. Falling back to Local Mode.');
+    console.error('Firebase init failed:', err);
+    showToast('Firebase connection failed. Switching to Local Demo Mode.', 'error');
     loadLocalData();
-    renderAll();
+    applySettingsToUI();
+    renderStorefront();
+    hideLoading();
   }
-}
-
-let unsubOrders = null;
-function subscribeAdminOrders() {
-  if (!USE_FIREBASE || !fbDb || unsubOrders) return;
-  const q = fbMod.query(fbMod.collection(fbDb, 'orders'), fbMod.orderBy('createdAt', 'desc'));
-  unsubOrders = fbMod.onSnapshot(q, (snap) => {
-    state.orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderAdminOrders();
-  });
 }
 
 function loadLocalData() {
   try {
-    const p = JSON.parse(localStorage.getItem(LS_PRODUCTS));
-    state.products = Array.isArray(p) && p.length ? p : [...SAMPLE_PRODUCTS];
-    if (!p) localStorage.setItem(LS_PRODUCTS, JSON.stringify(state.products));
-
-    const o = JSON.parse(localStorage.getItem(LS_ORDERS));
-    state.orders = Array.isArray(o) ? o : [];
-
-    const s = JSON.parse(localStorage.getItem(LS_SETTINGS));
-    state.settings = s ? { ...DEFAULT_SETTINGS, ...s } : { ...DEFAULT_SETTINGS };
+    const rawProds = JSON.parse(localStorage.getItem(LS_PRODUCTS));
+    if (Array.isArray(rawProds) && rawProds.length) {
+      products = rawProds.map((p) => normalizeProduct(p.id, p));
+    } else {
+      products = SEED_PRODUCTS.map((p) => normalizeProduct(p.id, p));
+      localStorage.setItem(LS_PRODUCTS, JSON.stringify(products));
+    }
+    orders = JSON.parse(localStorage.getItem(LS_ORDERS)) || [];
+    const savedSettings = JSON.parse(localStorage.getItem(LS_SETTINGS));
+    if (savedSettings) storeSettings = { ...storeSettings, ...savedSettings };
   } catch {
-    state.products = [...SAMPLE_PRODUCTS];
-    state.orders = [];
-    state.settings = { ...DEFAULT_SETTINGS };
+    products = SEED_PRODUCTS.map((p) => normalizeProduct(p.id, p));
+    orders = [];
   }
 }
 
 function loadCart() {
   try {
-    state.cart = JSON.parse(localStorage.getItem(LS_CART)) || [];
+    cart = JSON.parse(localStorage.getItem(LS_CART)) || [];
   } catch {
-    state.cart = [];
+    cart = [];
   }
-  updateCartBadge();
+  updateCartUI();
 }
 
 function saveCart() {
-  localStorage.setItem(LS_CART, JSON.stringify(state.cart));
-  updateCartBadge();
-}
-
-function renderAll() {
-  applySettingsToUI();
-  renderCategories();
-  renderProducts();
-  renderAdminProducts();
-  renderAdminOrders();
+  localStorage.setItem(LS_CART, JSON.stringify(cart));
+  updateCartUI();
 }
 
 // ============================================================
 // Storefront Rendering
 // ============================================================
 function applySettingsToUI() {
-  const s = state.settings;
-  document.title = `${s.storeName} | Online Store`;
-  $('storeNameDisplay').textContent = s.storeName;
-  $('footerStoreName').textContent = s.storeName;
-  $('footerPhone').textContent = s.whatsapp;
-  $('announcementText').textContent = s.announcement || DEFAULT_SETTINGS.announcement;
+  setText('cart-delivery-policy', storeSettings.deliveryNote);
+  setText('bank-display-name', storeSettings.bankName || '-');
+  setText('bank-display-accname', storeSettings.bankAccName || '-');
+  setText('bank-display-accno', storeSettings.bankAccNo || '-');
+  setText('bank-display-branch', storeSettings.bankBranch || '-');
 
-  const waUrl = `https://wa.me/${formatWhatsAppNumber(s.whatsapp)}?text=${encodeURIComponent('Hello ' + s.storeName + ', I would like to inquire about your products.')}`;
-  $('heroWhatsappBtn').href = waUrl;
-  $('floatingWhatsapp').href = waUrl;
-  $('checkoutBankText').textContent = s.bankDetails || '';
+  const wa = storeSettings.whatsappNumber || '94770343906';
+  const localNum = wa.startsWith('94') ? '0' + wa.slice(2) : wa;
+  setText('footer-whatsapp-display', `📞 ${localNum}`);
+
+  if ($('set-whatsapp')) $('set-whatsapp').value = storeSettings.whatsappNumber || '';
+  if ($('set-pin')) $('set-pin').value = storeSettings.adminPin || '1234';
+  if ($('set-delivery-note')) $('set-delivery-note').value = storeSettings.deliveryNote || '';
+  if ($('set-bank-name')) $('set-bank-name').value = storeSettings.bankName || '';
+  if ($('set-bank-accname')) $('set-bank-accname').value = storeSettings.bankAccName || '';
+  if ($('set-bank-accno')) $('set-bank-accno').value = storeSettings.bankAccNo || '';
+  if ($('set-bank-branch')) $('set-bank-branch').value = storeSettings.bankBranch || '';
 }
 
-function renderCategories() {
-  const cats = ['All', ...new Set(state.products.map((p) => p.category || 'General'))];
-  const wrap = $('categoryPills');
-  wrap.innerHTML = cats
+function renderStorefront() {
+  renderCategoryPills();
+  renderProductGrid();
+}
+
+function renderCategoryPills() {
+  const container = $('category-pills');
+  if (!container) return;
+
+  const uniqueCats = ['All', ...new Set(products.map((p) => p.category || 'Other'))];
+  if (!uniqueCats.includes(activeCategory)) activeCategory = 'All';
+
+  container.innerHTML = uniqueCats
     .map(
-      (c) => `<button class="cat-pill ${state.activeCategory === c ? 'active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+      (cat) =>
+        `<button type="button" class="cat-btn ${cat === activeCategory ? 'active' : ''}" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
     )
     .join('');
 
-  wrap.querySelectorAll('.cat-pill').forEach((btn) => {
+  container.querySelectorAll('.cat-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.activeCategory = btn.dataset.cat;
-      renderCategories();
-      renderProducts();
+      activeCategory = btn.dataset.cat;
+      renderStorefront();
     });
   });
+
+  const datalist = $('category-suggestions');
+  if (datalist) {
+    const extraCats = uniqueCats.filter((c) => c !== 'All');
+    if (extraCats.length) {
+      datalist.innerHTML = extraCats.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+    }
+  }
 }
 
-function renderProducts() {
-  const q = state.searchQuery.trim().toLowerCase();
-  const filtered = state.products.filter((p) => {
-    const matchCat = state.activeCategory === 'All' || (p.category || 'General') === state.activeCategory;
+function renderProductGrid() {
+  const grid = $('product-grid');
+  const emptyState = $('empty-products-state');
+  if (!grid || !emptyState) return;
+
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = products.filter((p) => {
+    const matchCat = activeCategory === 'All' || (p.category || 'Other') === activeCategory;
     const matchQ =
       !q ||
-      (p.name || '').toLowerCase().includes(q) ||
-      (p.description || '').toLowerCase().includes(q) ||
-      (p.category || '').toLowerCase().includes(q);
+      p.name.toLowerCase().includes(q) ||
+      (p.category || '').toLowerCase().includes(q) ||
+      (p.description || '').toLowerCase().includes(q);
     return matchCat && matchQ;
   });
 
-  $('productCountText').textContent = `Showing ${filtered.length} product${filtered.length === 1 ? '' : 's'}`;
-
-  const grid = $('productGrid');
-  const empty = $('emptyCatalog');
+  setText('product-count-label', `Showing ${filtered.length} product${filtered.length === 1 ? '' : 's'}`);
 
   if (!filtered.length) {
     grid.innerHTML = '';
-    empty.classList.remove('hidden');
+    emptyState.classList.remove('hidden');
     return;
   }
 
-  empty.classList.add('hidden');
+  emptyState.classList.add('hidden');
   grid.innerHTML = filtered
     .map((p) => {
-      const imgSrc = p.image || makePlaceholderImg(p.name || 'Product', '#0284c7', '#0f172a');
+      const imgSrc = p.image || getFallbackImage(p.name);
       return `
       <article class="product-card">
-        <div class="product-img-wrap" data-view="${p.id}">
-          <img src="${imgSrc}" alt="${escapeHtml(p.name)}" loading="lazy" />
-          <span class="stock-badge ${p.inStock ? 'stock-in' : 'stock-out'}">
-            ${p.inStock ? 'In Stock' : 'Out of Stock'}
-          </span>
+        <div class="product-thumb" data-view-id="${escapeHtml(p.id)}">
+          <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(p.name)}" loading="lazy" />
+          <span class="thumb-cat">${escapeHtml(p.category || 'Other')}</span>
         </div>
         <div class="product-body">
-          <div class="product-cat">${escapeHtml(p.category || 'General')}</div>
-          <h3 class="product-title" data-view="${p.id}">${escapeHtml(p.name)}</h3>
-          <p class="product-desc">${escapeHtml(p.description || '')}</p>
-          <div class="product-price-row">
-            <span class="product-price">${formatLKR(p.price)}</span>
+          <div>
+            <span class="stock-pill ${p.inStock ? 'stock-in' : 'stock-out'}">${p.inStock ? 'In Stock' : 'Out of Stock'}</span>
+            <h3 class="product-name" data-view-id="${escapeHtml(p.id)}">${escapeHtml(p.name)}</h3>
+            <p class="product-price">${formatLKR(p.price)}</p>
           </div>
-          <div class="product-actions">
-            <button class="btn btn-primary btn-sm" data-add="${p.id}" ${p.inStock ? '' : 'disabled'}>
+          <div class="product-card-actions">
+            <button type="button" class="btn btn-dark btn-sm btn-add" data-add-id="${escapeHtml(p.id)}" ${p.inStock ? '' : 'disabled'}>
               ${p.inStock ? 'Add to Cart' : 'Unavailable'}
             </button>
-            <button class="btn btn-ghost btn-sm" data-view="${p.id}">Details</button>
+            <button type="button" class="btn btn-outline btn-sm" data-view-id="${escapeHtml(p.id)}">View</button>
           </div>
         </div>
       </article>`;
     })
     .join('');
 
-  grid.querySelectorAll('[data-view]').forEach((el) => {
-    el.addEventListener('click', () => openProductDetail(el.dataset.view));
+  grid.querySelectorAll('[data-view-id]').forEach((el) => {
+    el.addEventListener('click', () => openProductDetail(el.dataset.viewId));
   });
-  grid.querySelectorAll('[data-add]').forEach((el) => {
-    el.addEventListener('click', () => addToCart(el.dataset.add));
+  grid.querySelectorAll('[data-add-id]').forEach((el) => {
+    el.addEventListener('click', () => addToCart(el.dataset.addId, 1));
   });
 }
 
-function openProductDetail(id) {
-  const p = state.products.find((item) => item.id === id);
+function openProductDetail(productId) {
+  const p = products.find((item) => item.id === productId);
   if (!p) return;
-  const imgSrc = p.image || makePlaceholderImg(p.name || 'Product', '#0284c7', '#0f172a');
-  const waMsg = `Hello ${state.settings.storeName}, I want to order:\n*${p.name}*\nPrice: ${formatLKR(p.price)}\nPlease let me know the delivery fee.`;
-  const waLink = `https://wa.me/${formatWhatsAppNumber(state.settings.whatsapp)}?text=${encodeURIComponent(waMsg)}`;
+  selectedDetailProduct = p;
+  detailQty = 1;
 
-  $('productDetailContent').innerHTML = `
-    <div class="product-detail-img">
-      <img src="${imgSrc}" alt="${escapeHtml(p.name)}" />
-    </div>
-    <div class="product-detail-info">
-      <div class="product-cat">${escapeHtml(p.category || 'General')}</div>
-      <h2>${escapeHtml(p.name)}</h2>
-      <div class="detail-price">${formatLKR(p.price)}</div>
-      <p class="detail-desc">${escapeHtml(p.description || 'Quality product from Miromi Group.')}</p>
-      <div class="detail-actions">
-        <button class="btn btn-primary btn-block" id="detailAddCartBtn" ${p.inStock ? '' : 'disabled'}>
-          ${p.inStock ? 'Add to Cart' : 'Out of Stock'}
-        </button>
-        <a href="${waLink}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-block">
-          Order Directly via WhatsApp
-        </a>
-      </div>
-    </div>
-  `;
+  const imgEl = $('detail-image');
+  if (imgEl) imgEl.src = p.image || getFallbackImage(p.name);
 
-  $('detailAddCartBtn').addEventListener('click', () => {
-    addToCart(p.id);
-    closeModal('productModal');
-  });
-  openModal('productModal');
+  setText('detail-category', p.category || 'Other');
+  setText('detail-title', p.name);
+  setText('detail-price', formatLKR(p.price));
+  setText('detail-description', p.description || 'Quality product from Miromi Group.');
+  setText('detail-qty', String(detailQty));
+
+  const badge = $('detail-stock-badge');
+  if (badge) {
+    badge.className = `stock-pill ${p.inStock ? 'stock-in' : 'stock-out'}`;
+    badge.textContent = p.inStock ? 'In Stock' : 'Out of Stock';
+  }
+
+  const addBtn = $('detail-add-cart-btn');
+  if (addBtn) {
+    addBtn.disabled = !p.inStock;
+    addBtn.textContent = p.inStock ? 'Add to Cart' : 'Out of Stock';
+  }
+
+  openOverlay('product-detail-modal');
 }
 
 // ============================================================
 // Shopping Cart & Checkout
 // ============================================================
-function addToCart(productId) {
-  const prod = state.products.find((p) => p.id === productId);
-  if (!prod || !prod.inStock) return;
+function addToCart(productId, qty = 1) {
+  const p = products.find((item) => item.id === productId);
+  if (!p || !p.inStock) return;
 
-  const existing = state.cart.find((c) => c.id === productId);
+  const existing = cart.find((c) => c.id === productId);
   if (existing) {
-    existing.qty += 1;
+    existing.qty += qty;
   } else {
-    state.cart.push({
-      id: prod.id,
-      name: prod.name,
-      price: Number(prod.price),
-      image: prod.image || makePlaceholderImg(prod.name, '#0284c7', '#0f172a'),
-      qty: 1
+    cart.push({
+      id: p.id,
+      name: p.name,
+      price: Number(p.price) || 0,
+      image: p.image || getFallbackImage(p.name),
+      qty
     });
   }
   saveCart();
-  showToast(`Added "${prod.name}" to cart`);
-}
-
-function updateCartBadge() {
-  const totalQty = state.cart.reduce((sum, item) => sum + item.qty, 0);
-  $('cartCount').textContent = totalQty;
+  showToast(`Added "${p.name}" to cart`);
 }
 
 function getCartSubtotal() {
-  return state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  return cart.reduce((sum, item) => sum + item.price * item.qty, 0);
 }
 
-function renderCartDrawer() {
-  const wrap = $('cartItemsContainer');
-  if (!state.cart.length) {
-    wrap.innerHTML = `<div class="empty-state"><div class="empty-icon">🛒</div><h3>Your cart is empty</h3><p>Add some products to place an order.</p></div>`;
-    $('cartSubtotal').textContent = formatLKR(0);
+function updateCartUI() {
+  const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
+  setText('cart-badge', String(totalQty));
+  setText('drawer-cart-count', `${totalQty} item${totalQty === 1 ? '' : 's'}`);
+  setText('cart-subtotal', formatLKR(getCartSubtotal()));
+
+  const container = $('cart-items-container');
+  const footer = $('cart-footer');
+  if (!container || !footer) return;
+
+  if (!cart.length) {
+    footer.classList.add('hidden');
+    container.innerHTML = `
+      <div class="empty-box" style="border:none;padding:48px 12px;">
+        <div class="empty-emoji">🛒</div>
+        <h3>Your cart is empty</h3>
+        <p>Add some products to get started.</p>
+      </div>`;
     return;
   }
 
-  wrap.innerHTML = state.cart
+  footer.classList.remove('hidden');
+  container.innerHTML = cart
     .map(
       (item, idx) => `
-      <div class="cart-item">
-        <img src="${item.image}" alt="${escapeHtml(item.name)}" />
-        <div class="cart-item-info">
-          <div class="cart-item-title">${escapeHtml(item.name)}</div>
-          <div class="cart-item-price">${formatLKR(item.price)} x ${item.qty} = ${formatLKR(item.price * item.qty)}</div>
-          <div class="qty-controls">
-            <button class="qty-btn" data-qty-dec="${idx}">-</button>
-            <span>${item.qty}</span>
-            <button class="qty-btn" data-qty-inc="${idx}">+</button>
-            <button class="remove-btn" data-qty-rem="${idx}">Remove</button>
+      <div class="cart-row">
+        <img src="${escapeHtml(item.image || getFallbackImage(item.name))}" alt="${escapeHtml(item.name)}" />
+        <div class="cart-row-info">
+          <div class="cart-row-top">
+            <h4>${escapeHtml(item.name)}</h4>
+            <button type="button" class="cart-remove" data-cart-rem="${idx}">Remove</button>
+          </div>
+          <p class="muted-xs text-teal" style="font-weight:700;">${formatLKR(item.price)}</p>
+          <div class="cart-row-bottom">
+            <div class="qty-stepper">
+              <button type="button" data-cart-dec="${idx}">-</button>
+              <span>${item.qty}</span>
+              <button type="button" data-cart-inc="${idx}">+</button>
+            </div>
+            <strong style="font-size:0.84rem;">${formatLKR(item.price * item.qty)}</strong>
           </div>
         </div>
       </div>`
     )
     .join('');
 
-  $('cartSubtotal').textContent = formatLKR(getCartSubtotal());
-
-  wrap.querySelectorAll('[data-qty-dec]').forEach((b) =>
-    b.addEventListener('click', () => changeCartQty(Number(b.dataset.qtyDec), -1))
+  container.querySelectorAll('[data-cart-dec]').forEach((b) =>
+    b.addEventListener('click', () => changeCartQty(Number(b.dataset.cartDec), -1))
   );
-  wrap.querySelectorAll('[data-qty-inc]').forEach((b) =>
-    b.addEventListener('click', () => changeCartQty(Number(b.dataset.qtyInc), 1))
+  container.querySelectorAll('[data-cart-inc]').forEach((b) =>
+    b.addEventListener('click', () => changeCartQty(Number(b.dataset.cartInc), 1))
   );
-  wrap.querySelectorAll('[data-qty-rem]').forEach((b) =>
+  container.querySelectorAll('[data-cart-rem]').forEach((b) =>
     b.addEventListener('click', () => {
-      state.cart.splice(Number(b.dataset.qtyRem), 1);
+      cart.splice(Number(b.dataset.cartRem), 1);
       saveCart();
-      renderCartDrawer();
     })
   );
 }
 
 function changeCartQty(idx, delta) {
-  if (!state.cart[idx]) return;
-  state.cart[idx].qty += delta;
-  if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
+  if (!cart[idx]) return;
+  cart[idx].qty += delta;
+  if (cart[idx].qty <= 0) cart.splice(idx, 1);
   saveCart();
-  renderCartDrawer();
 }
 
 function openCheckoutModal() {
-  if (!state.cart.length) {
-    showToast('Your cart is empty!');
-    return;
-  }
-  closeModal('cartDrawer');
-  const lines = state.cart.map((c) => `• ${c.name} x${c.qty} — ${formatLKR(c.price * c.qty)}`).join('<br>');
-  $('checkoutMiniSummary').innerHTML = `
-    <strong>Order Summary:</strong><br>
-    ${lines}
-    <div style="margin-top:8px;padding-top:8px;border-top:1px solid #cbd5e1;font-weight:700;">
-      Items Subtotal: ${formatLKR(getCartSubtotal())} (+ Delivery fee to be confirmed)
-    </div>
-  `;
-  openModal('checkoutModal');
+  if (!cart.length) return;
+  closeOverlay('cart-drawer-backdrop');
+  const totalQty = cart.reduce((s, i) => s + i.qty, 0);
+  setText('checkout-summary-items', `${totalQty} item${totalQty === 1 ? '' : 's'}`);
+  setText('checkout-subtotal', formatLKR(getCartSubtotal()));
+  toggleBankDetails();
+  openOverlay('checkout-modal');
 }
 
-function buildOrderWhatsAppText(order) {
-  const itemsText = order.items.map((i) => `• ${i.name} (x${i.qty}) - ${formatLKR(i.price * i.qty)}`).join('\n');
-  return `*NEW ORDER — ${state.settings.storeName}*\nOrder ID: #${order.orderCode}\n\n*Items:*\n${itemsText}\n\n*Subtotal:* ${formatLKR(order.subtotal)}\n*Delivery Fee:* To be confirmed\n*Payment:* ${order.paymentMethod}\n\n*Customer Details:*\nName: ${order.customerName}\nPhone: ${order.phone}\nAddress: ${order.address}, ${order.city}${order.note ? '\nNote: ' + order.note : ''}`;
+function toggleBankDetails() {
+  const checked = document.querySelector('input[name="payment-method"]:checked');
+  const box = $('checkout-bank-box');
+  if (box) box.classList.toggle('hidden', !checked || checked.value !== 'Bank Transfer');
 }
 
-async function submitOrder(openWhatsAppAfter = false) {
-  if (!state.cart.length) return;
-  const form = $('checkoutForm');
-  if (!form.reportValidity()) return;
+async function submitOrder(channel) {
+  const form = $('checkout-form');
+  if (!form || !form.reportValidity() || !cart.length) return;
 
-  const paymentMethod = form.querySelector('input[name="paymentMethod"]:checked').value;
-  const orderCode = 'MG-' + Math.floor(100000 + Math.random() * 900000);
+  const customerName = $('cust-name').value.trim();
+  const customerPhone = $('cust-phone').value.trim();
+  const customerAddress = $('cust-address').value.trim();
+  const customerCity = $('cust-city').value.trim();
+  const paymentMethod = document.querySelector('input[name="payment-method"]:checked').value;
+  const notes = $('cust-notes').value.trim();
+
+  const subtotal = getCartSubtotal();
+  const orderRef = 'MG-' + Math.floor(100000 + Math.random() * 900000);
 
   const orderData = {
-    orderCode,
-    customerName: $('custName').value.trim(),
-    phone: $('custPhone').value.trim(),
-    city: $('custCity').value.trim(),
-    address: $('custAddress').value.trim(),
+    orderRef,
+    customerName,
+    customerPhone,
+    customerAddress,
+    customerCity,
     paymentMethod,
-    note: $('custNote').value.trim(),
-    items: state.cart.map(({ id, name, price, qty }) => ({ id, name, price, qty })),
-    subtotal: getCartSubtotal(),
+    notes,
+    items: cart.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+    subtotal,
     deliveryFee: 0,
     status: 'Pending',
-    createdAt: new Date().toISOString()
+    channel,
+    createdAt: USE_FIREBASE && fbApi ? fbApi.serverTimestamp() : Date.now()
   };
+
+  const itemsText = orderData.items.map((i) => `• ${i.name} x ${i.qty} = ${formatLKR(i.price * i.qty)}`).join('\n');
+  const waMessage = `*NEW ORDER - MIROMI GROUP*\nOrder ID: ${orderRef}\n\n*Items:*\n${itemsText}\n\n*Subtotal:* ${formatLKR(subtotal)}\n*Delivery Fee:* To be confirmed based on location\n*Payment:* ${paymentMethod}\n\n*Customer Details:*\nName: ${customerName}\nPhone: ${customerPhone}\nAddress: ${customerAddress}, ${customerCity}${notes ? `\nNotes: ${notes}` : ''}`;
 
   try {
     if (USE_FIREBASE && fbDb) {
-      await fbMod.addDoc(fbMod.collection(fbDb, 'orders'), orderData);
+      await fbApi.addDoc(fbApi.collection(fbDb, 'orders'), orderData);
     } else {
-      orderData.id = 'ord_' + Date.now();
-      state.orders.unshift(orderData);
-      localStorage.setItem(LS_ORDERS, JSON.stringify(state.orders));
+      orders.unshift({ id: 'ord_' + Date.now(), ...orderData, createdAtMs: Date.now() });
+      localStorage.setItem(LS_ORDERS, JSON.stringify(orders));
       renderAdminOrders();
+      updateAdminStats();
     }
 
-    state.cart = [];
+    cart = [];
     saveCart();
     form.reset();
-    $('checkoutBankBox').classList.add('hidden');
-    closeModal('checkoutModal');
-    showToast(`Order #${orderCode} placed successfully!`);
+    closeOverlay('checkout-modal');
 
-    if (openWhatsAppAfter) {
-      const waUrl = `https://wa.me/${formatWhatsAppNumber(state.settings.whatsapp)}?text=${encodeURIComponent(buildOrderWhatsAppText(orderData))}`;
-      window.open(waUrl, '_blank');
+    if (channel === 'WhatsApp') {
+      window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(waMessage)}`, '_blank');
+      showToast('Order saved & opening WhatsApp!');
+    } else {
+      lastConfirmedOrderMessage = waMessage;
+      setText('confirm-order-id', orderRef);
+      openOverlay('order-confirm-modal');
     }
   } catch (err) {
-    console.error(err);
-    showToast('Error placing order. Please try WhatsApp.');
+    console.error('Order submit error:', err);
+    showToast('Could not save order. Please try WhatsApp.', 'error');
   }
 }
 
 // ============================================================
-// Admin Panel Logic
+// Admin Panel
 // ============================================================
-function openAdminFlow() {
-  if (state.isAdminLoggedIn) {
-    openAdminDashboard();
-    return;
-  }
+function openAdminLogin() {
+  const badge = $('admin-mode-badge');
+  const pinForm = $('admin-pin-form');
+  const fbForm = $('admin-fb-form');
 
-  const badge = $('loginModeBadge');
-  if (USE_FIREBASE) {
+  if (USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH) {
     badge.textContent = 'Live Cloud Mode (Firebase Auth)';
-    badge.className = 'mode-badge mode-firebase';
-    $('firebaseLoginForm').classList.remove('hidden');
-    $('pinLoginForm').classList.add('hidden');
+    badge.className = 'mode-tag live';
+    fbForm.classList.remove('hidden');
+    pinForm.classList.add('hidden');
   } else {
-    badge.textContent = 'Local Demo Mode (Default PIN: 1234)';
-    badge.className = 'mode-badge mode-local';
-    $('pinLoginForm').classList.remove('hidden');
-    $('firebaseLoginForm').classList.add('hidden');
+    badge.textContent = USE_FIREBASE ? 'Live Firebase Mode (Admin PIN)' : 'Local Demo Mode (Admin PIN)';
+    badge.className = USE_FIREBASE ? 'mode-tag live' : 'mode-tag demo';
+    pinForm.classList.remove('hidden');
+    fbForm.classList.add('hidden');
+    if ($('admin-pin-input')) $('admin-pin-input').value = '';
   }
-  openModal('adminLoginModal');
+
+  openOverlay('admin-pin-modal');
 }
 
-function openAdminDashboard() {
-  const pill = $('adminModePill');
-  if (USE_FIREBASE) {
-    pill.textContent = 'Live Firebase Mode';
-    pill.className = 'mode-pill mode-firebase';
-    $('localPinSettingWrap').classList.add('hidden');
-  } else {
-    pill.textContent = 'Local Demo Mode';
-    pill.className = 'mode-pill mode-local';
-    $('localPinSettingWrap').classList.remove('hidden');
-  }
-
-  // Populate Settings form
-  $('setStoreName').value = state.settings.storeName || '';
-  $('setWhatsapp').value = state.settings.whatsapp || '';
-  $('setAnnouncement').value = state.settings.announcement || '';
-  $('setBankDetails').value = state.settings.bankDetails || '';
-  $('setAdminPin').value = state.settings.adminPin || '1234';
-
+function enterAdminDashboard() {
+  closeOverlay('admin-pin-modal');
+  $('storefront-view').classList.add('hidden');
+  $('admin-view').classList.remove('hidden');
+  setText('admin-connection-status', USE_FIREBASE ? 'Connected to Firebase Cloud' : 'Local Demo Mode');
+  switchAdminTab('dashboard');
   renderAdminProducts();
   renderAdminOrders();
-  openModal('adminPanelModal');
+  updateAdminStats();
+}
+
+function switchAdminTab(tabName) {
+  document.querySelectorAll('.admin-tab-content').forEach((s) => s.classList.add('hidden'));
+  const target = $(`admin-tab-${tabName}`);
+  if (target) target.classList.remove('hidden');
+
+  document.querySelectorAll('.admin-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.adminTab === tabName);
+  });
+}
+
+function updateAdminStats() {
+  setText('stat-total-products', String(products.length));
+  setText('stat-total-orders', String(orders.length));
+
+  const pending = orders.filter((o) => o.status === 'Pending').length;
+  setText('stat-pending-orders', String(pending));
+
+  const badge = $('admin-pending-badge');
+  if (badge) {
+    badge.textContent = String(pending);
+    badge.classList.toggle('hidden', pending === 0);
+  }
+
+  const totalVal = orders
+    .filter((o) => o.status !== 'Cancelled')
+    .reduce((sum, o) => sum + (Number(o.subtotal) || 0) + (Number(o.deliveryFee) || 0), 0);
+  setText('stat-total-value', formatLKR(totalVal));
 }
 
 function renderAdminProducts() {
-  $('adminProductBadge').textContent = state.products.length;
-  const list = $('adminProductsList');
-  if (!state.products.length) {
-    list.innerHTML = '<p class="muted-text">No products added yet.</p>';
+  const container = $('admin-products-list');
+  if (!container) return;
+
+  if (!products.length) {
+    container.innerHTML = `<div class="admin-card text-center muted">No products yet. Click "+ Add New Product" to create one.</div>`;
     return;
   }
 
-  list.innerHTML = state.products
+  container.innerHTML = products
     .map((p) => {
-      const img = p.image || makePlaceholderImg(p.name, '#0284c7', '#0f172a');
+      const imgSrc = p.image || getFallbackImage(p.name);
       return `
-      <div class="admin-prod-row">
-        <img src="${img}" alt="${escapeHtml(p.name)}" />
-        <div class="admin-prod-info">
-          <strong>${escapeHtml(p.name)}</strong>
-          <div class="admin-prod-meta">
-            ${formatLKR(p.price)} • ${escapeHtml(p.category || 'General')} • ${p.inStock ? 'In Stock' : 'Out of Stock'}
+      <div class="admin-prod-card">
+        <div class="admin-prod-top">
+          <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(p.name)}" />
+          <div style="min-width:0;flex:1;">
+            <span class="cat-tag">${escapeHtml(p.category || 'Other')}</span>
+            <h4 style="font-size:0.92rem;margin-top:4px;">${escapeHtml(p.name)}</h4>
+            <strong style="font-size:0.98rem;display:block;margin-top:4px;">${formatLKR(p.price)}</strong>
           </div>
         </div>
-        <div class="admin-prod-btns">
-          <button class="btn btn-ghost btn-sm" data-edit-prod="${p.id}">Edit</button>
-          <button class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Delete</button>
+        <div class="admin-prod-foot">
+          <button type="button" class="btn btn-xs ${p.inStock ? 'btn-light' : 'btn-outline'}" data-toggle-stock="${escapeHtml(p.id)}" data-next-stock="${!p.inStock}">
+            ${p.inStock ? '● In Stock' : '○ Out of Stock'}
+          </button>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline btn-xs" data-edit-prod="${escapeHtml(p.id)}">Edit</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-prod="${escapeHtml(p.id)}">Delete</button>
+          </div>
         </div>
       </div>`;
     })
     .join('');
 
-  list.querySelectorAll('[data-edit-prod]').forEach((b) =>
-    b.addEventListener('click', () => startEditProduct(b.dataset.editProd))
+  container.querySelectorAll('[data-toggle-stock]').forEach((b) =>
+    b.addEventListener('click', () => toggleProductStock(b.dataset.toggleStock, b.dataset.nextStock === 'true'))
   );
-  list.querySelectorAll('[data-del-prod]').forEach((b) =>
-    b.addEventListener('click', () => deleteProduct(b.dataset.delProd))
+  container.querySelectorAll('[data-edit-prod]').forEach((b) =>
+    b.addEventListener('click', () => openProductFormModal(b.dataset.editProd))
+  );
+  container.querySelectorAll('[data-del-prod]').forEach((b) =>
+    b.addEventListener('click', () => confirmDeleteProduct(b.dataset.delProd))
   );
 }
 
-function startEditProduct(id) {
-  const p = state.products.find((item) => item.id === id);
-  if (!p) return;
-  $('productFormTitle').textContent = 'Edit Product';
-  $('prodId').value = p.id;
-  $('prodName').value = p.name || '';
-  $('prodPrice').value = p.price || 0;
-  $('prodCategory').value = p.category || '';
-  $('prodDesc').value = p.description || '';
-  $('prodInStock').checked = !!p.inStock;
-  $('prodImageUrl').value = p.image && p.image.startsWith('http') ? p.image : '';
-  state.uploadedImageBase64 = p.image && p.image.startsWith('data:') ? p.image : '';
+function openProductFormModal(productId = null) {
+  $('product-form').reset();
+  $('prod-image-preview-wrap').classList.add('hidden');
 
-  if (p.image) {
-    $('prodImgPreview').src = p.image;
-    $('prodImgPreviewWrap').classList.remove('hidden');
+  if (productId) {
+    const p = products.find((item) => item.id === productId);
+    if (!p) return;
+    setText('product-form-title', 'Edit Product');
+    $('prod-id').value = p.id;
+    $('prod-name').value = p.name;
+    $('prod-price').value = p.price;
+    $('prod-category').value = p.category || 'Other';
+    $('prod-stock').value = p.inStock ? 'true' : 'false';
+    $('prod-desc').value = p.description || '';
+    $('prod-image-url').value = p.image || '';
+    if (p.image) previewProductImage(p.image);
+  } else {
+    setText('product-form-title', 'Add New Product');
+    $('prod-id').value = '';
   }
-  $('cancelEditBtn').classList.remove('hidden');
+
+  openOverlay('product-form-modal');
 }
 
-function resetProductForm() {
-  $('productForm').reset();
-  $('prodId').value = '';
-  $('productFormTitle').textContent = 'Add New Product';
-  $('prodInStock').checked = true;
-  state.uploadedImageBase64 = '';
-  $('prodImgPreviewWrap').classList.add('hidden');
-  $('cancelEditBtn').classList.add('hidden');
+function previewProductImage(url) {
+  const wrap = $('prod-image-preview-wrap');
+  const img = $('prod-image-preview');
+  if (url && url.trim()) {
+    img.src = url.trim();
+    wrap.classList.remove('hidden');
+  } else {
+    wrap.classList.add('hidden');
+  }
 }
 
-async function saveProduct(e) {
+function handleImageUpload(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxDim = 600;
+      let w = img.width;
+      let h = img.height;
+      if (w > h && w > maxDim) {
+        h = Math.round((h * maxDim) / w);
+        w = maxDim;
+      } else if (h > maxDim) {
+        w = Math.round((w * maxDim) / h);
+        h = maxDim;
+      }
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      $('prod-image-url').value = dataUrl;
+      previewProductImage(dataUrl);
+      showToast('Photo uploaded & compressed');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function saveProductForm(e) {
   e.preventDefault();
-  const id = $('prodId').value;
-  const name = $('prodName').value.trim();
-  const price = Number($('prodPrice').value);
-  const category = $('prodCategory').value.trim() || 'General';
-  const description = $('prodDesc').value.trim();
-  const inStock = $('prodInStock').checked;
-  const urlVal = $('prodImageUrl').value.trim();
-  const image = state.uploadedImageBase64 || urlVal || makePlaceholderImg(name, '#0284c7', '#0f172a');
-
-  const payload = { name, price, category, description, inStock, image, updatedAt: new Date().toISOString() };
+  const id = $('prod-id').value;
+  // Matches your exact Firestore schema: category, description, image, name, price, inStock, createdAt, updatedAt
+  const payload = {
+    name: $('prod-name').value.trim(),
+    price: Number($('prod-price').value) || 0,
+    category: $('prod-category').value.trim() || 'Other',
+    inStock: $('prod-stock').value === 'true',
+    description: $('prod-desc').value.trim(),
+    image: $('prod-image-url').value.trim(),
+    updatedAt: USE_FIREBASE && fbApi ? fbApi.serverTimestamp() : Date.now()
+  };
 
   try {
     if (USE_FIREBASE && fbDb) {
       if (id) {
-        await fbMod.updateDoc(fbMod.doc(fbDb, 'products', id), payload);
+        await fbApi.updateDoc(fbApi.doc(fbDb, 'products', id), payload);
+        showToast('Product updated!');
       } else {
-        await fbMod.addDoc(fbMod.collection(fbDb, 'products'), payload);
+        await fbApi.addDoc(fbApi.collection(fbDb, 'products'), {
+          ...payload,
+          createdAt: fbApi.serverTimestamp()
+        });
+        showToast('New product added!');
       }
     } else {
       if (id) {
-        const idx = state.products.findIndex((p) => p.id === id);
-        if (idx > -1) state.products[idx] = { ...state.products[idx], ...payload };
+        const idx = products.findIndex((p) => p.id === id);
+        if (idx > -1) products[idx] = normalizeProduct(id, { ...products[idx], ...payload });
       } else {
-        state.products.unshift({ id: 'prod_' + Date.now(), ...payload });
+        products.unshift(normalizeProduct('prod_' + Date.now(), { ...payload, createdAt: Date.now() }));
       }
-      localStorage.setItem(LS_PRODUCTS, JSON.stringify(state.products));
-      renderCategories();
-      renderProducts();
+      localStorage.setItem(LS_PRODUCTS, JSON.stringify(products));
+      renderStorefront();
       renderAdminProducts();
+      updateAdminStats();
+      showToast(id ? 'Product updated!' : 'New product added!');
     }
-    resetProductForm();
-    showToast(id ? 'Product updated!' : 'Product added!');
+    closeOverlay('product-form-modal');
   } catch (err) {
-    console.error(err);
-    showToast('Error saving product.');
+    console.error('Save product error:', err);
+    showToast('Failed to save product.', 'error');
   }
 }
 
-async function deleteProduct(id) {
-  if (!confirm('Delete this product?')) return;
+async function toggleProductStock(id, newStock) {
   try {
     if (USE_FIREBASE && fbDb) {
-      await fbMod.deleteDoc(fbMod.doc(fbDb, 'products', id));
+      await fbApi.updateDoc(fbApi.doc(fbDb, 'products', id), {
+        inStock: newStock,
+        updatedAt: fbApi.serverTimestamp()
+      });
     } else {
-      state.products = state.products.filter((p) => p.id !== id);
-      localStorage.setItem(LS_PRODUCTS, JSON.stringify(state.products));
-      renderCategories();
-      renderProducts();
+      const p = products.find((item) => item.id === id);
+      if (p) p.inStock = newStock;
+      localStorage.setItem(LS_PRODUCTS, JSON.stringify(products));
+      renderStorefront();
       renderAdminProducts();
     }
-    showToast('Product deleted');
+    showToast(`Marked as ${newStock ? 'In Stock' : 'Out of Stock'}`);
   } catch (err) {
     console.error(err);
-    showToast('Error deleting product.');
+    showToast('Error updating stock.', 'error');
   }
+}
+
+function confirmDeleteProduct(id) {
+  const p = products.find((item) => item.id === id);
+  if (!p) return;
+  setText('confirm-dialog-title', 'Delete Product');
+  setText('confirm-dialog-message', `Are you sure you want to permanently delete "${p.name}"?`);
+
+  const okBtn = $('confirm-dialog-ok');
+  okBtn.onclick = async () => {
+    closeOverlay('confirm-dialog-modal');
+    try {
+      if (USE_FIREBASE && fbDb) {
+        await fbApi.deleteDoc(fbApi.doc(fbDb, 'products', id));
+      } else {
+        products = products.filter((item) => item.id !== id);
+        localStorage.setItem(LS_PRODUCTS, JSON.stringify(products));
+        renderStorefront();
+        renderAdminProducts();
+        updateAdminStats();
+      }
+      showToast('Product deleted');
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to delete product.', 'error');
+    }
+  };
+  openOverlay('confirm-dialog-modal');
 }
 
 function renderAdminOrders() {
-  $('adminOrderBadge').textContent = state.orders.length;
-  const wrap = $('adminOrdersList');
-  if (!state.orders.length) {
-    wrap.innerHTML = '<div class="admin-card"><p class="muted-text">No website orders received yet.</p></div>';
+  const container = $('admin-orders-list');
+  if (!container) return;
+
+  if (!orders.length) {
+    container.innerHTML = `<div class="admin-card text-center muted">No customer orders yet.</div>`;
     return;
   }
 
-  wrap.innerHTML = state.orders
+  container.innerHTML = orders
     .map((o) => {
-      const grandTotal = Number(o.subtotal || 0) + Number(o.deliveryFee || 0);
-      const dateStr = o.createdAt ? new Date(o.createdAt).toLocaleString() : '';
+      const dateStr = o.createdAtMs ? new Date(o.createdAtMs).toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+      const fee = Number(o.deliveryFee) || 0;
+      const total = (Number(o.subtotal) || 0) + fee;
       const itemsHtml = (o.items || [])
-        .map((i) => `<div>• ${escapeHtml(i.name)} x${i.qty} — <strong>${formatLKR(i.price * i.qty)}</strong></div>`)
+        .map(
+          (i) =>
+            `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #e2e8f0;font-size:0.8rem;">
+              <span>${escapeHtml(i.name)} <strong>x ${i.qty}</strong></span>
+              <strong>${formatLKR(i.price * i.qty)}</strong>
+            </div>`
+        )
         .join('');
 
       return `
       <div class="order-card">
-        <div class="order-card-top">
-          <div>
-            <strong>Order #${escapeHtml(o.orderCode || o.id)}</strong>
-            <span class="muted-text"> • ${dateStr}</span>
+        <div class="order-card-head">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-family:monospace;">${escapeHtml(o.orderRef || o.id.slice(0, 8))}</strong>
+            <span class="count-chip">${escapeHtml(o.status || 'Pending')}</span>
+            <span class="muted-xs">${escapeHtml(o.channel || 'Website')}</span>
           </div>
-          <div>
-            <strong>Total: ${formatLKR(grandTotal)}</strong>
-            <span class="muted-text"> (${escapeHtml(o.paymentMethod)})</span>
-          </div>
+          <span class="muted-xs">${dateStr}</span>
         </div>
+
         <div class="order-grid">
           <div>
-            <div><strong>Customer:</strong> ${escapeHtml(o.customerName)}</div>
-            <div><strong>Phone:</strong> ${escapeHtml(o.phone)}</div>
-            <div><strong>Address:</strong> ${escapeHtml(o.address)}, ${escapeHtml(o.city)}</div>
-            ${o.note ? `<div><strong>Note:</strong> ${escapeHtml(o.note)}</div>` : ''}
+            <strong>${escapeHtml(o.customerName)}</strong>
+            <p><strong>Phone:</strong> ${escapeHtml(o.customerPhone)}</p>
+            <p><strong>Address:</strong> ${escapeHtml(o.customerAddress)}, ${escapeHtml(o.customerCity)}</p>
+            <p><strong>Payment:</strong> ${escapeHtml(o.paymentMethod)}</p>
+            ${o.notes ? `<p><strong>Notes:</strong> ${escapeHtml(o.notes)}</p>` : ''}
           </div>
-          <div class="order-items-box">
+          <div class="order-items-panel">
             ${itemsHtml}
-            <div style="margin-top:6px;padding-top:6px;border-top:1px solid #cbd5e1;">
-              Subtotal: ${formatLKR(o.subtotal)} | Delivery: ${formatLKR(o.deliveryFee || 0)}
+            <div style="margin-top:8px;font-size:0.82rem;">
+              <div style="display:flex;justify-content:space-between;"><span>Subtotal:</span><span>${formatLKR(o.subtotal)}</span></div>
+              <div style="display:flex;justify-content:space-between;"><span>Delivery Fee:</span><span>${fee > 0 ? formatLKR(fee) : 'Not set'}</span></div>
+              <div style="display:flex;justify-content:space-between;font-weight:800;color:#0f766e;margin-top:4px;"><span>Grand Total:</span><span>${formatLKR(total)}</span></div>
             </div>
           </div>
         </div>
-        <div class="order-fee-bar">
-          <label style="font-size:0.84rem;font-weight:600;">Delivery Fee (LKR):</label>
-          <input type="number" min="0" step="50" value="${o.deliveryFee || 0}" id="fee_${o.id}" />
-          <select id="status_${o.id}">
-            ${['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']
-              .map((st) => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`)
-              .join('')}
-          </select>
-          <button class="btn btn-primary btn-sm" data-save-order="${o.id}">Update</button>
-          <button class="btn btn-whatsapp btn-sm" data-wa-order="${o.id}">WhatsApp Customer</button>
+
+        <div class="order-controls">
+          <div class="order-controls-left">
+            <select data-order-status="${escapeHtml(o.id)}">
+              ${['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Cancelled']
+                .map((st) => `<option value="${st}" ${o.status === st ? 'selected' : ''}>Status: ${st}</option>`)
+                .join('')}
+            </select>
+            <input type="number" id="del-fee-${escapeHtml(o.id)}" value="${fee || ''}" placeholder="Delivery Rs." min="0" />
+            <button type="button" class="btn btn-dark btn-xs" data-save-fee="${escapeHtml(o.id)}">Save Fee</button>
+          </div>
+          <button type="button" class="btn btn-emerald btn-xs" data-wa-cust="${escapeHtml(o.id)}">💬 WhatsApp Customer</button>
         </div>
       </div>`;
     })
     .join('');
 
-  wrap.querySelectorAll('[data-save-order]').forEach((b) =>
-    b.addEventListener('click', () => updateOrder(b.dataset.saveOrder))
+  container.querySelectorAll('[data-order-status]').forEach((sel) =>
+    sel.addEventListener('change', () => updateOrderField(sel.dataset.orderStatus, { status: sel.value }, `Status updated to ${sel.value}`))
   );
-  wrap.querySelectorAll('[data-wa-order]').forEach((b) =>
-    b.addEventListener('click', () => whatsappCustomerOrder(b.dataset.waOrder))
+  container.querySelectorAll('[data-save-fee]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.saveFee;
+      const fee = Number($(`del-fee-${id}`)?.value) || 0;
+      updateOrderField(id, { deliveryFee: fee }, 'Delivery fee saved!');
+    })
+  );
+  container.querySelectorAll('[data-wa-cust]').forEach((btn) =>
+    btn.addEventListener('click', () => whatsappCustomer(btn.dataset.waCust))
   );
 }
 
-async function updateOrder(orderId) {
-  const deliveryFee = Number($(`fee_${orderId}`).value || 0);
-  const status = $(`status_${orderId}`).value;
-
+async function updateOrderField(orderId, patch, toastMsg) {
   try {
     if (USE_FIREBASE && fbDb) {
-      await fbMod.updateDoc(fbMod.doc(fbDb, 'orders', orderId), { deliveryFee, status });
+      await fbApi.updateDoc(fbApi.doc(fbDb, 'orders', orderId), patch);
     } else {
-      const o = state.orders.find((item) => item.id === orderId);
-      if (o) {
-        o.deliveryFee = deliveryFee;
-        o.status = status;
-        localStorage.setItem(LS_ORDERS, JSON.stringify(state.orders));
-        renderAdminOrders();
-      }
+      const o = orders.find((item) => item.id === orderId);
+      if (o) Object.assign(o, patch);
+      localStorage.setItem(LS_ORDERS, JSON.stringify(orders));
+      renderAdminOrders();
+      updateAdminStats();
     }
-    showToast('Order updated!');
+    showToast(toastMsg);
   } catch (err) {
     console.error(err);
-    showToast('Error updating order.');
+    showToast('Failed to update order.', 'error');
   }
 }
 
-function whatsappCustomerOrder(orderId) {
-  const o = state.orders.find((item) => item.id === orderId);
+function whatsappCustomer(orderId) {
+  const o = orders.find((item) => item.id === orderId);
   if (!o) return;
-  const fee = Number($(`fee_${orderId}`)?.value ?? o.deliveryFee ?? 0);
-  const total = Number(o.subtotal || 0) + fee;
-  const itemsText = (o.items || []).map((i) => `• ${i.name} x${i.qty} - ${formatLKR(i.price * i.qty)}`).join('\n');
-  let msg = `Hello ${o.customerName}, thank you for ordering from *${state.settings.storeName}*!\n\n*Order #${o.orderCode}*\n${itemsText}\n\nItems Subtotal: ${formatLKR(o.subtotal)}\nDelivery Fee: ${formatLKR(fee)}\n*Grand Total: ${formatLKR(total)}*\nPayment Method: ${o.paymentMethod}`;
-
-  if (o.paymentMethod === 'Bank Transfer' && state.settings.bankDetails) {
-    msg += `\n\n*Bank Details:*\n${state.settings.bankDetails}\nPlease send the transfer receipt here once paid.`;
-  } else {
-    msg += `\n\nPlease confirm so we can dispatch your order.`;
-  }
-
-  const url = `https://wa.me/${formatWhatsAppNumber(o.phone)}?text=${encodeURIComponent(msg)}`;
-  window.open(url, '_blank');
+  const phone = formatWhatsAppPhone(o.customerPhone);
+  const fee = Number(o.deliveryFee) || 0;
+  const total = (Number(o.subtotal) || 0) + fee;
+  const msg = `Hello ${o.customerName},\n\nUpdate on your *Miromi Group* Order (${o.orderRef}):\n• Status: *${o.status}*\n• Subtotal: ${formatLKR(o.subtotal)}\n• Delivery Fee: ${fee > 0 ? formatLKR(fee) : 'To be confirmed'}\n• *Total Amount: ${formatLKR(total)}*\n\nThank you for shopping with Miromi Group!`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
-async function saveSettings(e) {
+async function saveStoreSettings(e) {
   e.preventDefault();
-  const newSettings = {
-    storeName: $('setStoreName').value.trim() || 'Miromi Group',
-    whatsapp: $('setWhatsapp').value.trim() || '0770343906',
-    announcement: $('setAnnouncement').value.trim(),
-    bankDetails: $('setBankDetails').value.trim(),
-    adminPin: $('setAdminPin').value.trim() || '1234'
+  const updated = {
+    whatsappNumber: $('set-whatsapp').value.trim().replace(/[^0-9]/g, ''),
+    adminPin: $('set-pin').value.trim() || '1234',
+    deliveryNote: $('set-delivery-note').value.trim(),
+    bankName: $('set-bank-name').value.trim(),
+    bankAccName: $('set-bank-accname').value.trim(),
+    bankAccNo: $('set-bank-accno').value.trim(),
+    bankBranch: $('set-bank-branch').value.trim()
   };
 
   try {
     if (USE_FIREBASE && fbDb) {
-      await fbMod.setDoc(fbMod.doc(fbDb, 'settings', 'store'), newSettings, { merge: true });
+      await fbApi.setDoc(fbApi.doc(fbDb, 'settings', 'store'), updated, { merge: true });
     } else {
-      state.settings = newSettings;
-      localStorage.setItem(LS_SETTINGS, JSON.stringify(newSettings));
+      storeSettings = { ...storeSettings, ...updated };
+      localStorage.setItem(LS_SETTINGS, JSON.stringify(storeSettings));
       applySettingsToUI();
     }
     showToast('Store settings saved!');
   } catch (err) {
     console.error(err);
-    showToast('Error saving settings.');
+    showToast('Failed to save settings.', 'error');
   }
-}
-
-// Client-side Image Compression (keeps images lightweight for Firestore)
-function handleImageUpload(file) {
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const MAX_W = 640;
-      const scale = img.width > MAX_W ? MAX_W / img.width : 1;
-      canvas.width = img.width * scale;
-      canvas.height = img.height * scale;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const compressed = canvas.toDataURL('image/jpeg', 0.72);
-      state.uploadedImageBase64 = compressed;
-      $('prodImgPreview').src = compressed;
-      $('prodImgPreviewWrap').classList.remove('hidden');
-    };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
-}
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 // ============================================================
 // Event Listeners
 // ============================================================
 function bindEvents() {
-  // Search
+  // Close modals/drawers
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => closeOverlay(btn.dataset.closeModal));
+  });
+
+  // Search inputs
   const onSearch = (e) => {
-    state.searchQuery = e.target.value;
-    $('searchInput').value = state.searchQuery;
-    $('mobileSearchInput').value = state.searchQuery;
-    renderProducts();
+    searchQuery = e.target.value;
+    if ($('search-input-desktop')) $('search-input-desktop').value = searchQuery;
+    if ($('search-input-mobile')) $('search-input-mobile').value = searchQuery;
+    renderProductGrid();
   };
-  $('searchInput').addEventListener('input', onSearch);
-  $('mobileSearchInput').addEventListener('input', onSearch);
+  $('search-input-desktop')?.addEventListener('input', onSearch);
+  $('search-input-mobile')?.addEventListener('input', onSearch);
 
-  // Close Modals
-  document.querySelectorAll('[data-close]').forEach((btn) => {
-    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  // Reset filters
+  const resetFilters = () => {
+    activeCategory = 'All';
+    searchQuery = '';
+    if ($('search-input-desktop')) $('search-input-desktop').value = '';
+    if ($('search-input-mobile')) $('search-input-mobile').value = '';
+    renderStorefront();
+  };
+  $('brand-reset-btn')?.addEventListener('click', resetFilters);
+  $('empty-reset-btn')?.addEventListener('click', resetFilters);
+
+  // Hero WhatsApp
+  $('hero-whatsapp-btn')?.addEventListener('click', () => {
+    const msg = 'Hello Miromi Group! I would like to inquire about your products.';
+    window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(msg)}`, '_blank');
   });
 
-  // Cart Drawer
-  $('openCartBtn').addEventListener('click', () => {
-    renderCartDrawer();
-    openModal('cartDrawer');
+  // Product Detail Modal actions
+  $('detail-qty-minus')?.addEventListener('click', () => {
+    detailQty = Math.max(1, detailQty - 1);
+    setText('detail-qty', String(detailQty));
+  });
+  $('detail-qty-plus')?.addEventListener('click', () => {
+    detailQty += 1;
+    setText('detail-qty', String(detailQty));
+  });
+  $('detail-add-cart-btn')?.addEventListener('click', () => {
+    if (!selectedDetailProduct) return;
+    addToCart(selectedDetailProduct.id, detailQty);
+    closeOverlay('product-detail-modal');
+  });
+  $('detail-whatsapp-btn')?.addEventListener('click', () => {
+    if (!selectedDetailProduct) return;
+    const p = selectedDetailProduct;
+    const msg = `Hello Miromi Group! I would like to order:\n\n• ${p.name} x ${detailQty} (${formatLKR(p.price * detailQty)})\n\nPlease confirm availability and delivery fee.`;
+    window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(msg)}`, '_blank');
   });
 
-  $('proceedCheckoutBtn').addEventListener('click', openCheckoutModal);
-
-  $('quickWhatsappCartBtn').addEventListener('click', () => {
-    if (!state.cart.length) return showToast('Your cart is empty!');
-    const lines = state.cart.map((c) => `• ${c.name} x${c.qty} — ${formatLKR(c.price * c.qty)}`).join('\n');
-    const msg = `Hello ${state.settings.storeName}, I would like to order:\n\n${lines}\n\nSubtotal: ${formatLKR(getCartSubtotal())}\nPlease let me know the delivery charge.`;
-    window.open(`https://wa.me/${formatWhatsAppNumber(state.settings.whatsapp)}?text=${encodeURIComponent(msg)}`, '_blank');
+  // Cart & Checkout
+  $('open-cart-btn')?.addEventListener('click', () => {
+    updateCartUI();
+    openOverlay('cart-drawer-backdrop');
+  });
+  $('proceed-checkout-btn')?.addEventListener('click', openCheckoutModal);
+  document.querySelectorAll('input[name="payment-method"]').forEach((r) => {
+    r.addEventListener('change', toggleBankDetails);
+  });
+  $('btn-place-website-order')?.addEventListener('click', () => submitOrder('Website'));
+  $('btn-place-whatsapp-order')?.addEventListener('click', () => submitOrder('WhatsApp'));
+  $('confirm-send-wa-btn')?.addEventListener('click', () => {
+    window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(lastConfirmedOrderMessage)}`, '_blank');
   });
 
-  // Checkout Payment Toggle
-  document.querySelectorAll('input[name="paymentMethod"]').forEach((radio) => {
-    radio.addEventListener('change', (e) => {
-      $('checkoutBankBox').classList.toggle('hidden', e.target.value !== 'Bank Transfer');
-    });
-  });
-
-  $('checkoutForm').addEventListener('submit', (e) => {
+  // Admin Login & Navigation
+  $('open-admin-btn')?.addEventListener('click', openAdminLogin);
+  $('admin-pin-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    submitOrder(false);
-  });
-
-  $('submitAndWhatsappBtn').addEventListener('click', () => submitOrder(true));
-
-  // Admin Login
-  $('openAdminBtn').addEventListener('click', openAdminFlow);
-
-  $('pinLoginForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const entered = $('adminPinInput').value.trim();
-    if (entered === (state.settings.adminPin || '1234')) {
-      state.isAdminLoggedIn = true;
-      $('adminPinInput').value = '';
-      closeModal('adminLoginModal');
-      openAdminDashboard();
+    const entered = $('admin-pin-input').value.trim();
+    if (entered === String(storeSettings.adminPin || '1234')) {
+      enterAdminDashboard();
     } else {
-      showToast('Incorrect PIN! Default is 1234.');
+      showToast('Incorrect PIN. Please try again.', 'error');
     }
   });
-
-  $('firebaseLoginForm').addEventListener('submit', async (e) => {
+  $('admin-fb-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = $('adminEmail').value.trim();
-    const pass = $('adminPassword').value;
     try {
-      await fbMod.signInWithEmailAndPassword(fbAuth, email, pass);
-      $('adminPassword').value = '';
-      closeModal('adminLoginModal');
-      openAdminDashboard();
-      showToast('Logged in to Firebase Admin!');
+      await fbApi.signInWithEmailAndPassword(fbAuth, $('admin-fb-email').value.trim(), $('admin-fb-password').value);
+      $('admin-fb-password').value = '';
+      enterAdminDashboard();
     } catch (err) {
-      showToast('Login failed: ' + err.message);
+      showToast('Login failed: ' + err.message, 'error');
     }
   });
-
-  $('adminLogoutBtn').addEventListener('click', async () => {
-    if (USE_FIREBASE && fbAuth) {
-      await fbMod.signOut(fbAuth);
-    }
-    state.isAdminLoggedIn = false;
-    closeModal('adminPanelModal');
-    showToast('Logged out');
+  $('exit-admin-btn')?.addEventListener('click', () => {
+    $('admin-view').classList.add('hidden');
+    $('storefront-view').classList.remove('hidden');
   });
 
-  // Admin Tabs
-  document.querySelectorAll('.admin-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.admin-tab').forEach((t) => t.classList.remove('active'));
-      document.querySelectorAll('.admin-section').forEach((s) => s.classList.add('hidden'));
-      tab.classList.add('active');
-      $(tab.dataset.tab).classList.remove('hidden');
-    });
+  document.querySelectorAll('.admin-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchAdminTab(btn.dataset.adminTab));
   });
 
-  // Product Form
-  $('productForm').addEventListener('submit', saveProduct);
-  $('cancelEditBtn').addEventListener('click', resetProductForm);
-  $('prodImageFile').addEventListener('change', (e) => handleImageUpload(e.target.files[0]));
-
-  // Settings Form
-  $('settingsForm').addEventListener('submit', saveSettings);
-  $('resetDemoBtn').addEventListener('click', async () => {
-    if (!confirm('Load 6 sample water filter products?')) return;
-    if (USE_FIREBASE && fbDb) {
-      for (const p of SAMPLE_PRODUCTS) {
-        const { id, ...data } = p;
-        await fbMod.addDoc(fbMod.collection(fbDb, 'products'), data);
-      }
-      showToast('Sample products added to Firebase!');
-    } else {
-      state.products = [...SAMPLE_PRODUCTS];
-      localStorage.setItem(LS_PRODUCTS, JSON.stringify(state.products));
-      renderCategories();
-      renderProducts();
-      renderAdminProducts();
-      showToast('Sample products restored!');
-    }
-  });
+  // Admin Quick Actions & Forms
+  $('quick-add-product-btn')?.addEventListener('click', () => openProductFormModal());
+  $('add-product-btn')?.addEventListener('click', () => openProductFormModal());
+  $('quick-manage-orders-btn')?.addEventListener('click', () => switchAdminTab('orders'));
+  $('prod-image-url')?.addEventListener('input', (e) => previewProductImage(e.target.value));
+  $('prod-image-file')?.addEventListener('change', (e) => handleImageUpload(e.target.files[0]));
+  $('product-form')?.addEventListener('submit', saveProductForm);
+  $('admin-settings-form')?.addEventListener('submit', saveStoreSettings);
 }
 
-init();
+// Start App
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
