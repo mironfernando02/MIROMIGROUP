@@ -1,5 +1,5 @@
 // ============================================================
-// Miromi Group — Firebase Configuration
+// Miromi Group — Firebase Configuration (Email & Password Auth)
 // ============================================================
 
 export const firebaseConfig = {
@@ -12,8 +12,8 @@ export const firebaseConfig = {
   measurementId: "G-5QFZ3L4WKN"
 };
 
-// false = Admin PIN (default: 1234)
-// true  = Firebase Email & Password Login
+// true  = Firebase Authentication Email & Password (Secure Live Mode)
+// false = Local Admin PIN
 export const USE_FIREBASE_EMAIL_AUTH = true;
 
 export function isFirebaseConfigured() {
