@@ -1,0 +1,61 @@
+{
+  "storeSettings": {
+    "whatsappNumber": "94770343906",
+    "deliveryNote": "Delivery fee will be calculated and confirmed based on your location.",
+    "bankName": "Commercial Bank of Ceylon",
+    "bankAccName": "Miromi Group",
+    "bankAccNo": "Please confirm via WhatsApp",
+    "bankBranch": "Colombo",
+    "adminPin": "1234"
+  },
+  "seedProducts": [
+    {
+      "name": "5-Stage RO Water Purifier System",
+      "category": "Water Filters",
+      "price": 45000,
+      "inStock": true,
+      "description": "Complete 5-stage Reverse Osmosis water purification system with storage tank and stainless steel faucet. Removes up to 99% of dissolved salts, heavy metals, chlorine, and bacteria for pure drinking water.",
+      "imageUrl": "https://placehold.co/600x450/0f172a/ffffff?text=5-Stage+RO+Purifier"
+    },
+    {
+      "name": "Countertop Ceramic Water Filter",
+      "category": "Water Filters",
+      "price": 12500,
+      "inStock": true,
+      "description": "Compact countertop water filter with washable ceramic dome cartridge. Easy installation directly to your kitchen tap with no electricity required.",
+      "imageUrl": "https://placehold.co/600x450/0d9488/ffffff?text=Countertop+Ceramic+Filter"
+    },
+    {
+      "name": "10-Inch PP Sediment Filter Cartridge",
+      "category": "Filter Accessories",
+      "price": 950,
+      "inStock": true,
+      "description": "Standard 10-inch 5-micron polypropylene sediment filter cartridge. Effectively removes rust, sand, silt, and suspended particles. Fits most standard RO and under-sink housings.",
+      "imageUrl": "https://placehold.co/600x450/1e293b/ffffff?text=10-Inch+PP+Sediment"
+    },
+    {
+      "name": "CTO Carbon Block Replacement Filter",
+      "category": "Filter Accessories",
+      "price": 1450,
+      "inStock": true,
+      "description": "High-grade activated carbon block (CTO) 10-inch replacement cartridge. Eliminates chlorine, unpleasant tastes, odors, and organic chemicals.",
+      "imageUrl": "https://placehold.co/600x450/334155/ffffff?text=CTO+Carbon+Block"
+    },
+    {
+      "name": "75 GPD RO Membrane Element",
+      "category": "Filter Accessories",
+      "price": 4800,
+      "inStock": true,
+      "description": "High-rejection 75 GPD Reverse Osmosis membrane element compatible with standard domestic RO systems. Delivers consistent flow rate and high TDS reduction.",
+      "imageUrl": "https://placehold.co/600x450/0f766e/ffffff?text=75+GPD+RO+Membrane"
+    },
+    {
+      "name": "Stainless Steel RO Drinking Water Faucet",
+      "category": "Filter Accessories",
+      "price": 2800,
+      "inStock": true,
+      "description": "Lead-free 304 stainless steel goose-neck drinking water tap with 360-degree swivel spout and smooth quarter-turn ceramic disc valve.",
+      "imageUrl": "https://placehold.co/600x450/475569/ffffff?text=SS+RO+Water+Faucet"
+    }
+  ]
+}
