@@ -1,12 +1,8 @@
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-import { getAnalytics } from "firebase/analytics";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+// ============================================================
+// Miromi Group — Firebase Configuration
+// ============================================================
 
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyD87LxpfecH1pgb9pJsAnvnHuiifJH-BpU",
   authDomain: "miromi-group-a5c9c.firebaseapp.com",
   projectId: "miromi-group-a5c9c",
@@ -15,15 +11,17 @@ const firebaseConfig = {
   appId: "1:163428893853:web:82010b4b3155a396574074",
   measurementId: "G-5QFZ3L4WKN"
 };
-export const USE_FIREBASE_EMAIL_AUTH = true;
+
+// false = Admin PIN (default: 1234)
+// true  = Firebase Email & Password Login
+export const USE_FIREBASE_EMAIL_AUTH = false;
+
 export function isFirebaseConfigured() {
   return Boolean(
     firebaseConfig &&
     firebaseConfig.apiKey &&
-    firebaseConfig.apiKey !== "AIzaSyD87LxpfecH1pgb9pJsAnvnHuiifJH-BpU" &&
+    firebaseConfig.apiKey !== "YOUR_API_KEY" &&
     firebaseConfig.projectId &&
-    firebaseConfig.projectId !== "miromi-group-a5c9c"
+    firebaseConfig.projectId !== "YOUR_PROJECT_ID"
   );
 }
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
