@@ -14,7 +14,7 @@ export const firebaseConfig = {
 
 // false = Admin PIN (default: 1234)
 // true  = Firebase Email & Password Login
-export const USE_FIREBASE_EMAIL_AUTH = false;
+export const USE_FIREBASE_EMAIL_AUTH = true;
 
 export function isFirebaseConfigured() {
   return Boolean(
