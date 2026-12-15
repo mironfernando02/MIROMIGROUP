@@ -6,15 +6,14 @@
   <title>Miromi Group | Online Store</title>
   <meta name="description" content="Miromi Group Online Store — Quality Water Filters, Accessories & Everyday Products in Sri Lanka." />
 
-  <!-- Inline SVG Favicon (prevents favicon.ico 404 error) -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d9488'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='34' font-weight='800' fill='white' font-family='sans-serif'%3EM%3C/text%3E%3C/svg%3E" />
+  <!-- Inline SVG Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230284c7'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='34' font-weight='800' fill='white' font-family='sans-serif'%3EM%3C/text%3E%3C/svg%3E" />
 
-  <!-- Google Fonts: Inter -->
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 
-  <!-- Custom Stylesheet (No Tailwind CDN warning in production) -->
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -30,17 +29,36 @@
   <!-- ==================== STOREFRONT VIEW ==================== -->
   <div id="storefront-view" class="page-wrapper">
 
+    <!-- Top Announcement Bar -->
+    <div class="top-bar">
+      <div class="container top-bar-inner">
+        <span>🇱🇰 Island-wide Delivery Across Sri Lanka | Cash on Delivery &amp; Bank Transfer</span>
+        <span class="desktop-only">Hotline / WhatsApp: <strong id="topbar-phone">077 034 3906</strong></span>
+      </div>
+    </div>
+
     <!-- Sticky Header -->
     <header class="site-header">
       <div class="container header-inner">
         <!-- Brand -->
         <div class="brand" id="brand-reset-btn" title="View all products">
-          <div class="brand-icon">💧</div>
+          <div class="brand-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+            </svg>
+          </div>
           <div>
             <h1 class="brand-title" id="header-store-name">Miromi Group</h1>
-            <p class="brand-subtitle">QUALITY STORE • SRI LANKA</p>
+            <p class="brand-subtitle">PURE WATER &amp; ESSENTIALS</p>
           </div>
         </div>
+
+        <!-- Navigation Links (Desktop) -->
+        <nav class="main-nav desktop-only">
+          <a href="#products-section" class="nav-link">Products</a>
+          <a href="#about-section" class="nav-link">About Us</a>
+          <a href="#contact-section" class="nav-link">Contact Us</a>
+        </nav>
 
         <!-- Desktop Search -->
         <div class="search-wrap desktop-only">
@@ -48,17 +66,17 @@
             <circle cx="11" cy="11" r="8"></circle>
             <path d="m21 21-4.35-4.35"></path>
           </svg>
-          <input type="text" id="search-input-desktop" placeholder="Search water filters, accessories, products..." autocomplete="off" />
+          <input type="text" id="search-input-desktop" placeholder="Search filters, cartridges..." autocomplete="off" />
         </div>
 
         <!-- Header Actions -->
         <div class="header-actions">
           <button type="button" id="open-admin-btn" class="btn btn-outline btn-sm" title="Store Owner Admin Panel">
-            <svg class="icon-sm text-teal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="icon-sm text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               <path d="m9 12 2 2 4-4"></path>
             </svg>
-            <span class="hide-xs">Admin Panel</span>
+            <span class="hide-xs">Admin</span>
           </button>
 
           <button type="button" id="open-cart-btn" class="btn btn-dark btn-sm cart-trigger">
@@ -73,8 +91,13 @@
         </div>
       </div>
 
-      <!-- Mobile Search -->
-      <div class="container mobile-search-bar">
+      <!-- Mobile Nav & Search -->
+      <div class="container mobile-sub-bar">
+        <div class="mobile-nav-links">
+          <a href="#products-section">Products</a>
+          <a href="#about-section">About Us</a>
+          <a href="#contact-section">Contact Us</a>
+        </div>
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
@@ -91,21 +114,43 @@
       <div class="hero-glow hero-glow-2"></div>
       <div class="container hero-inner">
         <div class="hero-text">
-          <div class="hero-pill">🚚 Island-wide Delivery Across Sri Lanka</div>
-          <h2>Quality Water Filters, Accessories &amp; Everyday Products</h2>
+          <div class="hero-pill">✨ Trusted Water Purification Solutions in Sri Lanka</div>
+          <h2>Pure Water Solutions, Genuine Filters &amp; Everyday Essentials</h2>
           <p>
-            Welcome to <strong>Miromi Group</strong>. Shop genuine water purification systems, replacement cartridges, and quality essentials with Cash on Delivery, Bank Transfer &amp; WhatsApp ordering.
+            Welcome to <strong>Miromi Group</strong>. We supply certified RO water purification systems, replacement cartridges, and household essentials with reliable island-wide delivery and dedicated after-sales support.
           </p>
+          <div class="hero-cta mt-16">
+            <a href="#products-section" class="btn btn-primary">Explore Catalog ↓</a>
+            <button type="button" id="hero-whatsapp-btn" class="btn btn-glass">💬 Chat on WhatsApp</button>
+          </div>
         </div>
-        <div class="hero-cta">
-          <a href="#products-section" class="btn btn-teal">Shop Now ↓</a>
-          <button type="button" id="hero-whatsapp-btn" class="btn btn-glass">💬 WhatsApp Us</button>
+
+        <div class="hero-stats-card">
+          <div class="hero-stat-item">
+            <strong>100%</strong>
+            <span>Genuine Parts</span>
+          </div>
+          <div class="hero-stat-divider"></div>
+          <div class="hero-stat-item">
+            <strong>25 Districts</strong>
+            <span>Island-wide Delivery</span>
+          </div>
+          <div class="hero-stat-divider"></div>
+          <div class="hero-stat-item">
+            <strong>COD</strong>
+            <span>Safe Payment</span>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- Main Product Catalog -->
     <main id="products-section" class="container main-content">
+      <div class="section-intro">
+        <span class="section-tag">OUR CATALOG</span>
+        <h2>Featured Products</h2>
+      </div>
+
       <div class="catalog-toolbar">
         <div id="category-pills" class="category-pills"></div>
         <p id="product-count-label" class="count-label">Showing 0 products</p>
@@ -117,22 +162,206 @@
         <div class="empty-emoji">📦</div>
         <h3>No products found</h3>
         <p>Try adjusting your search or selecting another category.</p>
-        <button type="button" id="empty-reset-btn" class="btn btn-teal btn-sm">View All Products</button>
+        <button type="button" id="empty-reset-btn" class="btn btn-primary btn-sm">View All Products</button>
       </div>
     </main>
 
-    <!-- Footer -->
-    <footer class="site-footer">
-      <div class="container footer-inner">
-        <div class="footer-brand">
-          <div class="brand-icon small">💧</div>
-          <strong id="footer-store-name">Miromi Group</strong>
-          <span class="divider">|</span>
-          <span class="muted">Sri Lanka</span>
+    <!-- ==================== ABOUT US SECTION ==================== -->
+    <section id="about-section" class="about-section">
+      <div class="container">
+        <div class="about-grid">
+          <div class="about-content">
+            <span class="section-tag">ABOUT MIROMI GROUP</span>
+            <h2>Committed to Clean Water &amp; Quality Living</h2>
+            <p class="about-lead">
+              <strong>Miromi Group</strong> is a customer-focused Sri Lankan enterprise dedicated to providing high-performance water purification systems, authentic replacement filters, and dependable household products at fair prices.
+            </p>
+            <p class="about-desc">
+              Clean drinking water is essential for every family and workplace. Whether you need a complete 5-stage Reverse Osmosis system or timely replacement cartridges, our team ensures every product meets strict quality standards before reaching your doorstep.
+            </p>
+
+            <div class="about-highlights">
+              <div class="highlight-row">
+                <span class="check-circle">✓</span>
+                <span>Strict quality checks on all filters, membranes, and accessories</span>
+              </div>
+              <div class="highlight-row">
+                <span class="check-circle">✓</span>
+                <span>Flexible ordering via Website Checkout or direct WhatsApp support</span>
+              </div>
+              <div class="highlight-row">
+                <span class="check-circle">✓</span>
+                <span>Transparent delivery rates confirmed prior to dispatch</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="features-grid">
+            <div class="feature-card">
+              <div class="feature-icon">🛡️</div>
+              <h3>Genuine Quality</h3>
+              <p>Carefully sourced RO systems, food-grade housings, and long-lasting filter media.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon">🚚</div>
+              <h3>Island-Wide Delivery</h3>
+              <p>Fast and secure courier dispatch to your home or office anywhere in Sri Lanka.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon">💳</div>
+              <h3>Easy Payments</h3>
+              <p>Pay conveniently via Cash on Delivery (COD) or Direct Bank Transfer.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon">🤝</div>
+              <h3>Expert Guidance</h3>
+              <p>Not sure which cartridge fits your filter? Message us on WhatsApp for instant help.</p>
+            </div>
+          </div>
         </div>
-        <div class="footer-meta">
-          <span id="footer-whatsapp-display" class="footer-phone">📞 0770343906</span>
-          <span class="muted">&copy; <span id="footer-year"></span> Miromi Group. All rights reserved.</span>
+      </div>
+    </section>
+
+    <!-- ==================== CONTACT US SECTION ==================== -->
+    <section id="contact-section" class="contact-section">
+      <div class="container">
+        <div class="section-intro text-center">
+          <span class="section-tag">GET IN TOUCH</span>
+          <h2>Contact Us</h2>
+          <p class="muted-sm">Have a question about a product, bulk order, or filter compatibility? Reach out to our team.</p>
+        </div>
+
+        <div class="contact-grid">
+          <!-- Contact Details Card -->
+          <div class="contact-info-card">
+            <h3>Store &amp; Support Details</h3>
+            <p class="contact-sub">Our customer support team is available Monday to Saturday, 8:30 AM – 6:30 PM.</p>
+
+            <div class="contact-items">
+              <div class="contact-item">
+                <div class="contact-icon-box">📞</div>
+                <div>
+                  <span class="contact-label">Phone &amp; WhatsApp</span>
+                  <strong id="contact-phone-display">077 034 3906</strong>
+                </div>
+              </div>
+
+              <div class="contact-item">
+                <div class="contact-icon-box">📍</div>
+                <div>
+                  <span class="contact-label">Location &amp; Coverage</span>
+                  <strong>Colombo, Sri Lanka (Island-wide Dispatch)</strong>
+                </div>
+              </div>
+
+              <div class="contact-item">
+                <div class="contact-icon-box">✉️</div>
+                <div>
+                  <span class="contact-label">Business Inquiries</span>
+                  <strong>info@miromigroup.com</strong>
+                </div>
+              </div>
+
+              <div class="contact-item">
+                <div class="contact-icon-box">🕒</div>
+                <div>
+                  <span class="contact-label">Business Hours</span>
+                  <strong>Mon – Sat: 8:30 AM – 6:30 PM</strong>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" id="contact-direct-wa-btn" class="btn btn-emerald btn-block mt-16">
+              💬 Start Direct WhatsApp Chat
+            </button>
+          </div>
+
+          <!-- Quick Inquiry Form -->
+          <div class="contact-form-card">
+            <h3>Send Us a Quick Message</h3>
+            <p class="muted-sm mb-16">Fill out the details below to send an inquiry straight to our WhatsApp desk.</p>
+
+            <form id="contact-inquiry-form" class="form-stack">
+              <div class="grid-2">
+                <div class="field">
+                  <label for="inq-name">Your Name *</label>
+                  <input type="text" id="inq-name" required placeholder="e.g. Nimal Silva" />
+                </div>
+                <div class="field">
+                  <label for="inq-phone">Phone Number *</label>
+                  <input type="tel" id="inq-phone" required placeholder="e.g. 077 123 4567" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="inq-subject">Subject</label>
+                <select id="inq-subject">
+                  <option value="Product Inquiry">Product Inquiry</option>
+                  <option value="Filter Replacement Help">Filter Replacement Help</option>
+                  <option value="Delivery & Order Status">Delivery &amp; Order Status</option>
+                  <option value="Bulk / Wholesale Order">Bulk / Wholesale Order</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="inq-message">Message *</label>
+                <textarea id="inq-message" rows="4" required placeholder="How can we help you today?"></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block">Send Inquiry via WhatsApp →</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Professional Footer -->
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div class="footer-col">
+          <div class="footer-brand">
+            <div class="brand-icon small">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+              </svg>
+            </div>
+            <strong id="footer-store-name" class="text-white">Miromi Group</strong>
+          </div>
+          <p class="footer-about-text mt-12">
+            Your trusted source for quality water purification systems, replacement cartridges, and household essentials across Sri Lanka.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Quick Links</h4>
+          <ul class="footer-links">
+            <li><a href="#products-section">Shop Products</a></li>
+            <li><a href="#about-section">About Us</a></li>
+            <li><a href="#contact-section">Contact Us</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Customer Care</h4>
+          <ul class="footer-links">
+            <li>Cash on Delivery Available</li>
+            <li>Bank Transfer Accepted</li>
+            <li>Island-wide Courier Service</li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Contact Info</h4>
+          <p id="footer-whatsapp-display" class="footer-contact-line">📞 0770343906</p>
+          <p class="footer-contact-line">📍 Colombo, Sri Lanka</p>
+          <p class="footer-contact-line">✉️ info@miromigroup.com</p>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div class="container footer-bottom-inner">
+          <span>&copy; <span id="footer-year"></span> Miromi Group. All rights reserved.</span>
+          <span>Quality Water &amp; Home Solutions • Sri Lanka</span>
         </div>
       </div>
     </footer>
@@ -190,13 +419,13 @@
       <div id="cart-footer" class="drawer-footer">
         <div class="subtotal-row">
           <span>Subtotal</span>
-          <strong id="cart-subtotal" class="text-teal">Rs. 0</strong>
+          <strong id="cart-subtotal" class="text-primary">Rs. 0</strong>
         </div>
         <div class="info-banner amber">
           <span>ℹ️</span>
           <span id="cart-delivery-policy">Delivery fee will be calculated and confirmed based on your location.</span>
         </div>
-        <button type="button" id="proceed-checkout-btn" class="btn btn-teal btn-block">Proceed to Checkout →</button>
+        <button type="button" id="proceed-checkout-btn" class="btn btn-primary btn-block">Proceed to Checkout →</button>
       </div>
     </div>
   </div>
@@ -310,7 +539,6 @@
       <div class="modal-body">
         <div id="admin-mode-badge" class="mode-tag">Checking mode...</div>
 
-        <!-- PIN Login Form -->
         <form id="admin-pin-form" class="form-stack hidden">
           <div class="field">
             <label for="admin-pin-input">Enter Admin PIN</label>
@@ -320,7 +548,6 @@
           <button type="submit" class="btn btn-dark btn-block">Unlock Admin Panel</button>
         </form>
 
-        <!-- Firebase Email/Password Form -->
         <form id="admin-fb-form" class="form-stack hidden">
           <div class="field">
             <label for="admin-fb-email">Admin Email</label>
@@ -390,7 +617,7 @@
             <p class="muted-sm">Manage your catalog and customer orders efficiently</p>
           </div>
           <div class="btn-row">
-            <button type="button" id="quick-add-product-btn" class="btn btn-teal btn-sm">+ Add New Product</button>
+            <button type="button" id="quick-add-product-btn" class="btn btn-primary btn-sm">+ Add New Product</button>
             <button type="button" id="quick-manage-orders-btn" class="btn btn-dark btn-sm">Manage Orders</button>
           </div>
         </div>
@@ -403,7 +630,7 @@
             <h2>Products Catalog</h2>
             <p class="muted-sm">Add, edit, toggle stock status, or remove store products</p>
           </div>
-          <button type="button" id="add-product-btn" class="btn btn-teal btn-sm">+ Add New Product</button>
+          <button type="button" id="add-product-btn" class="btn btn-primary btn-sm">+ Add New Product</button>
         </div>
         <div id="admin-products-list" class="admin-products-grid"></div>
       </section>
@@ -466,7 +693,7 @@
             </div>
 
             <div>
-              <button type="submit" class="btn btn-teal">Save Store Settings</button>
+              <button type="submit" class="btn btn-primary">Save Store Settings</button>
             </div>
           </form>
         </div>
@@ -537,7 +764,7 @@
 
         <div class="modal-footer-end">
           <button type="button" class="btn btn-light btn-sm" data-close-modal="product-form-modal">Cancel</button>
-          <button type="submit" id="prod-save-btn" class="btn btn-teal btn-sm">Save Product</button>
+          <button type="submit" id="prod-save-btn" class="btn btn-primary btn-sm">Save Product</button>
         </div>
       </form>
     </div>
