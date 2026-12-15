@@ -40,14 +40,14 @@ let storeSettings = {
   adminPin: '1234'
 };
 
-// Built-in SVG Placeholder (works offline, never 404s)
+// Built-in SVG Placeholder (Navy & Aqua theme)
 function getFallbackImage(title = 'Miromi Product') {
   const safe = String(title).replace(/&/g, '&amp;').replace(/</g, '&lt;').slice(0, 26);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#0d9488"/></linearGradient></defs>
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b192c"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs>
     <rect width="600" height="450" fill="url(#g)"/>
     <text x="300" y="210" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff" font-family="sans-serif">${safe}</text>
-    <text x="300" y="250" text-anchor="middle" font-size="14" fill="#99f6e4" font-family="sans-serif">Miromi Group • Sri Lanka</text>
+    <text x="300" y="250" text-anchor="middle" font-size="14" fill="#bae6fd" font-family="sans-serif">Miromi Group • Sri Lanka</text>
   </svg>`;
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
@@ -187,7 +187,6 @@ async function init() {
   }
 }
 
-// Injects a Logout button in the Admin Header next to "Back to Store" (no HTML edit needed)
 function ensureAdminLogoutButton() {
   const exitBtn = $('exit-admin-btn');
   if (!exitBtn || $('admin-logout-btn')) return;
@@ -218,7 +217,6 @@ async function initFirebase() {
     fbAuth = authMod.getAuth(app);
     fbApi = { ...authMod, ...fsMod };
 
-    // 1. Public Products listener
     fbApi.onSnapshot(
       fbApi.collection(fbDb, 'products'),
       (snap) => {
@@ -237,7 +235,6 @@ async function initFirebase() {
       }
     );
 
-    // 2. Public Store Settings listener (`settings/store`)
     fbApi.onSnapshot(
       fbApi.doc(fbDb, 'settings', 'store'),
       (docSnap) => {
@@ -249,7 +246,6 @@ async function initFirebase() {
       (err) => console.warn('Settings listener warning:', err)
     );
 
-    // 3. Auth State Listener — Orders are ONLY loaded when Admin is signed in!
     if (USE_FIREBASE_EMAIL_AUTH) {
       fbApi.onAuthStateChanged(fbAuth, (user) => {
         currentAdminUser = user || null;
@@ -266,7 +262,6 @@ async function initFirebase() {
         }
       });
     } else {
-      // PIN fallback mode
       subscribeToOrders();
     }
   } catch (err) {
@@ -348,11 +343,12 @@ function applySettingsToUI() {
   const wa = storeSettings.whatsappNumber || '94770343906';
   const localNum = wa.startsWith('94') ? '0' + wa.slice(2) : wa;
   setText('footer-whatsapp-display', `📞 ${localNum}`);
+  setText('topbar-phone', localNum);
+  setText('contact-phone-display', localNum);
 
   if ($('set-whatsapp')) $('set-whatsapp').value = storeSettings.whatsappNumber || '';
   if ($('set-pin')) {
     $('set-pin').value = storeSettings.adminPin || '1234';
-    // Hide PIN field when using Firebase Email/Password auth
     const pinFieldWrap = $('set-pin').closest('.field');
     if (pinFieldWrap) {
       pinFieldWrap.classList.toggle('hidden', USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH);
@@ -549,7 +545,7 @@ function updateCartUI() {
             <h4>${escapeHtml(item.name)}</h4>
             <button type="button" class="cart-remove" data-cart-rem="${idx}">Remove</button>
           </div>
-          <p class="muted-xs text-teal" style="font-weight:700;">${formatLKR(item.price)}</p>
+          <p class="muted-xs text-primary" style="font-weight:700;">${formatLKR(item.price)}</p>
           <div class="cart-row-bottom">
             <div class="qty-stepper">
               <button type="button" data-cart-dec="${idx}">-</button>
@@ -666,7 +662,6 @@ async function submitOrder(channel) {
 // Admin Panel
 // ============================================================
 function openAdminLogin() {
-  // If already signed in via Firebase Auth, open dashboard directly
   if (USE_FIREBASE && USE_FIREBASE_EMAIL_AUTH && currentAdminUser) {
     enterAdminDashboard();
     return;
@@ -995,7 +990,7 @@ function renderAdminOrders() {
             <div style="margin-top:8px;font-size:0.82rem;">
               <div style="display:flex;justify-content:space-between;"><span>Subtotal:</span><span>${formatLKR(o.subtotal)}</span></div>
               <div style="display:flex;justify-content:space-between;"><span>Delivery Fee:</span><span>${fee > 0 ? formatLKR(fee) : 'Not set'}</span></div>
-              <div style="display:flex;justify-content:space-between;font-weight:800;color:#0f766e;margin-top:4px;"><span>Grand Total:</span><span>${formatLKR(total)}</span></div>
+              <div style="display:flex;justify-content:space-between;font-weight:800;color:#0369a1;margin-top:4px;"><span>Grand Total:</span><span>${formatLKR(total)}</span></div>
             </div>
           </div>
         </div>
@@ -1150,6 +1145,25 @@ function bindEvents() {
   $('hero-whatsapp-btn')?.addEventListener('click', () => {
     const msg = 'Hello Miromi Group! I would like to inquire about your products.';
     window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(msg)}`, '_blank');
+  });
+
+  // Contact Us Direct WhatsApp & Form
+  $('contact-direct-wa-btn')?.addEventListener('click', () => {
+    const msg = 'Hello Miromi Group! I would like to get more information.';
+    window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(msg)}`, '_blank');
+  });
+
+  $('contact-inquiry-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = $('inq-name').value.trim();
+    const phone = $('inq-phone').value.trim();
+    const subject = $('inq-subject').value;
+    const message = $('inq-message').value.trim();
+
+    const waText = `*NEW INQUIRY - MIROMI GROUP*\n\n*Name:* ${name}\n*Phone:* ${phone}\n*Subject:* ${subject}\n*Message:* ${message}`;
+    window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(waText)}`, '_blank');
+    e.target.reset();
+    showToast('Opening WhatsApp with your message!');
   });
 
   $('detail-qty-minus')?.addEventListener('click', () => {
