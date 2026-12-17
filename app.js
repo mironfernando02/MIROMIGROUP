@@ -1,6 +1,6 @@
 // ============================================================
 // Miromi Group Online Store — Main Application (ES Module)
-// Phase 1 Upgraded: Sort, Filter, Track Order, CSV, Print Invoice
+// Phase 1 & Phase 2 Upgraded: Storage, Stock Qty, Related, Track, CSV, Print
 // ============================================================
 
 import { firebaseConfig, USE_FIREBASE_EMAIL_AUTH, isFirebaseConfigured } from './firebase-config.js';
@@ -16,6 +16,7 @@ const LS_CART = 'miromi_cart_v2';
 // Firebase runtime handles
 let fbDb = null;
 let fbAuth = null;
+let fbStorage = null;
 let fbApi = null;
 let unsubOrders = null;
 let currentAdminUser = null;
@@ -62,6 +63,7 @@ const SEED_PRODUCTS = [
     name: '5-Stage RO Water Purifier System',
     category: 'Water Filters',
     price: 45000,
+    stockQty: 5,
     inStock: true,
     description: 'Complete 5-stage Reverse Osmosis water purification system with storage tank and stainless steel faucet.',
     image: getFallbackImage('5-Stage RO Purifier'),
@@ -72,6 +74,7 @@ const SEED_PRODUCTS = [
     name: '10-Inch PP Sediment Filter Cartridge',
     category: 'Filter Accessories',
     price: 950,
+    stockQty: 25,
     inStock: true,
     description: 'Standard 10-inch 5-micron polypropylene sediment filter cartridge. Removes rust, sand, and dirt particles.',
     image: getFallbackImage('10-Inch PP Sediment'),
@@ -82,6 +85,7 @@ const SEED_PRODUCTS = [
     name: 'CTO Carbon Block Replacement Filter',
     category: 'Filter Accessories',
     price: 1450,
+    stockQty: 20,
     inStock: true,
     description: 'High-grade activated carbon block (CTO) 10-inch replacement cartridge for chlorine and odor removal.',
     image: getFallbackImage('CTO Carbon Block'),
@@ -123,6 +127,9 @@ function toMillis(ts) {
 }
 
 function normalizeProduct(docId, raw) {
+  const hasQty = raw.stockQty !== undefined && raw.stockQty !== null && raw.stockQty !== '';
+  const stockQty = hasQty ? Math.max(0, Number(raw.stockQty) || 0) : null;
+  const inStock = stockQty !== null ? stockQty > 0 && raw.inStock !== false : raw.inStock !== false;
   return {
     id: docId,
     name: raw.name || 'Unnamed Product',
@@ -130,7 +137,8 @@ function normalizeProduct(docId, raw) {
     price: Number(raw.price) || 0,
     description: raw.description || '',
     image: raw.image || raw.imageUrl || '',
-    inStock: raw.inStock !== false,
+    stockQty,
+    inStock,
     createdAtMs: toMillis(raw.createdAt),
     updatedAtMs: toMillis(raw.updatedAt)
   };
@@ -215,11 +223,13 @@ async function initFirebase() {
     const appMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
     const authMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
     const fsMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+    const storageMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js');
 
     const app = appMod.initializeApp(firebaseConfig);
     fbDb = fsMod.getFirestore(app);
     fbAuth = authMod.getAuth(app);
-    fbApi = { ...authMod, ...fsMod };
+    fbStorage = storageMod.getStorage(app);
+    fbApi = { ...authMod, ...fsMod, ...storageMod };
 
     fbApi.onSnapshot(
       fbApi.collection(fbDb, 'products'),
@@ -418,7 +428,6 @@ function renderProductGrid() {
     return matchCat && matchStock && matchQ;
   });
 
-  // Sort products
   if (sortBy === 'price-asc') filtered.sort((a, b) => a.price - b.price);
   else if (sortBy === 'price-desc') filtered.sort((a, b) => b.price - a.price);
   else if (sortBy === 'name-asc') filtered.sort((a, b) => a.name.localeCompare(b.name));
@@ -436,6 +445,7 @@ function renderProductGrid() {
   grid.innerHTML = filtered
     .map((p) => {
       const imgSrc = p.image || getFallbackImage(p.name);
+      const lowStock = p.inStock && p.stockQty !== null && p.stockQty > 0 && p.stockQty <= 3;
       return `
       <article class="product-card">
         <div class="product-thumb" data-view-id="${escapeHtml(p.id)}">
@@ -445,6 +455,7 @@ function renderProductGrid() {
         <div class="product-body">
           <div>
             <span class="stock-pill ${p.inStock ? 'stock-in' : 'stock-out'}">${p.inStock ? 'In Stock' : 'Out of Stock'}</span>
+            ${lowStock ? `<span class="low-stock-badge">Only ${p.stockQty} left</span>` : ''}
             <h3 class="product-name" data-view-id="${escapeHtml(p.id)}">${escapeHtml(p.name)}</h3>
             <p class="product-price">${formatLKR(p.price)}</p>
           </div>
@@ -485,7 +496,9 @@ function openProductDetail(productId) {
   const badge = $('detail-stock-badge');
   if (badge) {
     badge.className = `stock-pill ${p.inStock ? 'stock-in' : 'stock-out'}`;
-    badge.textContent = p.inStock ? 'In Stock' : 'Out of Stock';
+    if (!p.inStock) badge.textContent = 'Out of Stock';
+    else if (p.stockQty !== null) badge.textContent = `In Stock (${p.stockQty} available)`;
+    else badge.textContent = 'In Stock';
   }
 
   const addBtn = $('detail-add-cart-btn');
@@ -494,7 +507,39 @@ function openProductDetail(productId) {
     addBtn.textContent = p.inStock ? 'Add to Cart' : 'Out of Stock';
   }
 
+  renderRelatedProducts(p);
   openOverlay('product-detail-modal');
+}
+
+function renderRelatedProducts(currentProduct) {
+  const wrap = $('related-products-wrap');
+  const grid = $('related-products-grid');
+  if (!wrap || !grid) return;
+
+  const related = products
+    .filter((p) => p.id !== currentProduct.id && p.inStock)
+    .sort((a, b) => (a.category === currentProduct.category ? -1 : 1))
+    .slice(0, 4);
+
+  if (!related.length) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  grid.innerHTML = related
+    .map(
+      (p) => `
+      <div class="related-card" data-rel-id="${escapeHtml(p.id)}">
+        <img src="${escapeHtml(p.image || getFallbackImage(p.name))}" alt="${escapeHtml(p.name)}" loading="lazy" />
+        <p>${escapeHtml(p.name)}</p>
+        <span>${formatLKR(p.price)}</span>
+      </div>`
+    )
+    .join('');
+
+  grid.querySelectorAll('[data-rel-id]').forEach((el) => {
+    el.addEventListener('click', () => openProductDetail(el.dataset.relId));
+  });
 }
 
 // ============================================================
@@ -505,8 +550,14 @@ function addToCart(productId, qty = 1) {
   if (!p || !p.inStock) return;
 
   const existing = cart.find((c) => c.id === productId);
+  const newQty = (existing ? existing.qty : 0) + qty;
+  if (p.stockQty !== null && newQty > p.stockQty) {
+    showToast(`Only ${p.stockQty} units available in stock.`, 'info');
+    return;
+  }
+
   if (existing) {
-    existing.qty += qty;
+    existing.qty = newQty;
   } else {
     cart.push({
       id: p.id,
@@ -585,9 +636,16 @@ function updateCartUI() {
 }
 
 function changeCartQty(idx, delta) {
-  if (!cart[idx]) return;
-  cart[idx].qty += delta;
-  if (cart[idx].qty <= 0) cart.splice(idx, 1);
+  const item = cart[idx];
+  if (!item) return;
+  const p = products.find((prod) => prod.id === item.id);
+  const nextQty = item.qty + delta;
+  if (delta > 0 && p && p.stockQty !== null && nextQty > p.stockQty) {
+    showToast(`Only ${p.stockQty} units available.`, 'info');
+    return;
+  }
+  item.qty = nextQty;
+  if (item.qty <= 0) cart.splice(idx, 1);
   saveCart();
 }
 
@@ -597,6 +655,7 @@ function openCheckoutModal() {
   const totalQty = cart.reduce((s, i) => s + i.qty, 0);
   setText('checkout-summary-items', `${totalQty} item${totalQty === 1 ? '' : 's'}`);
   setText('checkout-subtotal', formatLKR(getCartSubtotal()));
+  if ($('cust-bank-slip-status')) $('cust-bank-slip-status').textContent = '';
   toggleBankDetails();
   openOverlay('checkout-modal');
 }
@@ -605,6 +664,14 @@ function toggleBankDetails() {
   const checked = document.querySelector('input[name="payment-method"]:checked');
   const box = $('checkout-bank-box');
   if (box) box.classList.toggle('hidden', !checked || checked.value !== 'Bank Transfer');
+}
+
+async function uploadImageToStorage(file, folder = 'products') {
+  if (!USE_FIREBASE || !fbStorage || !fbApi?.ref) return null;
+  const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  const storageRef = fbApi.ref(fbStorage, `${folder}/${safeName}`);
+  await fbApi.uploadBytes(storageRef, file);
+  return await fbApi.getDownloadURL(storageRef);
 }
 
 async function submitOrder(channel) {
@@ -618,6 +685,17 @@ async function submitOrder(channel) {
   const paymentMethod = document.querySelector('input[name="payment-method"]:checked').value;
   const notes = $('cust-notes').value.trim();
 
+  let paymentSlipUrl = '';
+  const slipInput = $('cust-bank-slip');
+  if (paymentMethod === 'Bank Transfer' && slipInput?.files?.[0] && USE_FIREBASE && fbStorage) {
+    try {
+      showToast('Uploading payment slip...', 'info');
+      paymentSlipUrl = (await uploadImageToStorage(slipInput.files[0], 'payment-slips')) || '';
+    } catch (err) {
+      console.warn('Slip upload failed:', err);
+    }
+  }
+
   const subtotal = getCartSubtotal();
   const orderRef = 'MG-' + Math.floor(100000 + Math.random() * 900000);
 
@@ -628,6 +706,7 @@ async function submitOrder(channel) {
     customerAddress,
     customerCity,
     paymentMethod,
+    paymentSlipUrl,
     notes,
     items: cart.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
     subtotal,
@@ -638,14 +717,25 @@ async function submitOrder(channel) {
   };
 
   const itemsText = orderData.items.map((i) => `• ${i.name} x ${i.qty} = ${formatLKR(i.price * i.qty)}`).join('\n');
-  const waMessage = `*NEW ORDER - MIROMI GROUP*\nOrder ID: ${orderRef}\n\n*Items:*\n${itemsText}\n\n*Subtotal:* ${formatLKR(subtotal)}\n*Delivery Fee:* To be confirmed based on location\n*Payment:* ${paymentMethod}\n\n*Customer Details:*\nName: ${customerName}\nPhone: ${customerPhone}\nAddress: ${customerAddress}, ${customerCity}${notes ? `\nNotes: ${notes}` : ''}`;
+  const waMessage = `*NEW ORDER - MIROMI GROUP*\nOrder ID: ${orderRef}\n\n*Items:*\n${itemsText}\n\n*Subtotal:* ${formatLKR(subtotal)}\n*Delivery Fee:* To be confirmed based on location\n*Payment:* ${paymentMethod}${paymentSlipUrl ? '\n*Payment Slip:* Uploaded on website' : ''}\n\n*Customer Details:*\nName: ${customerName}\nPhone: ${customerPhone}\nAddress: ${customerAddress}, ${customerCity}${notes ? `\nNotes: ${notes}` : ''}`;
 
   try {
     if (USE_FIREBASE && fbDb) {
       await fbApi.addDoc(fbApi.collection(fbDb, 'orders'), orderData);
     } else {
+      // Auto-deduct local stock quantities
+      orderData.items.forEach((item) => {
+        const p = products.find((prod) => prod.id === item.id);
+        if (p && p.stockQty !== null) {
+          p.stockQty = Math.max(0, p.stockQty - item.qty);
+          p.inStock = p.stockQty > 0;
+        }
+      });
+      localStorage.setItem(LS_PRODUCTS, JSON.stringify(products));
       orders.unshift({ id: 'ord_' + Date.now(), ...orderData, createdAtMs: Date.now() });
       localStorage.setItem(LS_ORDERS, JSON.stringify(orders));
+      renderStorefront();
+      renderAdminProducts();
       renderAdminOrders();
       updateAdminStats();
     }
@@ -760,19 +850,22 @@ function renderAdminProducts() {
   container.innerHTML = products
     .map((p) => {
       const imgSrc = p.image || getFallbackImage(p.name);
+      const lowStock = p.stockQty !== null && p.stockQty > 0 && p.stockQty <= 3;
+      const qtyLabel = p.stockQty !== null ? ` (${p.stockQty} qty)` : '';
       return `
       <div class="admin-prod-card">
         <div class="admin-prod-top">
           <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(p.name)}" />
           <div style="min-width:0;flex:1;">
             <span class="cat-tag">${escapeHtml(p.category || 'Other')}</span>
+            ${lowStock ? `<span class="low-stock-badge">Low Stock</span>` : ''}
             <h4 style="font-size:0.92rem;margin-top:4px;">${escapeHtml(p.name)}</h4>
             <strong style="font-size:0.98rem;display:block;margin-top:4px;">${formatLKR(p.price)}</strong>
           </div>
         </div>
         <div class="admin-prod-foot">
           <button type="button" class="btn btn-xs ${p.inStock ? 'btn-light' : 'btn-outline'}" data-toggle-stock="${escapeHtml(p.id)}" data-next-stock="${!p.inStock}">
-            ${p.inStock ? '● In Stock' : '○ Out of Stock'}
+            ${p.inStock ? `● In Stock${qtyLabel}` : `○ Out of Stock${qtyLabel}`}
           </button>
           <div class="btn-row">
             <button type="button" class="btn btn-outline btn-xs" data-edit-prod="${escapeHtml(p.id)}">Edit</button>
@@ -805,6 +898,7 @@ function openProductFormModal(productId = null) {
     $('prod-id').value = p.id;
     $('prod-name').value = p.name;
     $('prod-price').value = p.price;
+    if ($('prod-stock-qty')) $('prod-stock-qty').value = p.stockQty !== null ? p.stockQty : '';
     $('prod-category').value = p.category || 'Other';
     $('prod-stock').value = p.inStock ? 'true' : 'false';
     $('prod-desc').value = p.description || '';
@@ -829,8 +923,22 @@ function previewProductImage(url) {
   }
 }
 
-function handleImageUpload(file) {
+async function handleImageUpload(file) {
   if (!file) return;
+  if (USE_FIREBASE && fbStorage && currentAdminUser) {
+    try {
+      showToast('Uploading image to cloud...', 'info');
+      const url = await uploadImageToStorage(file, 'products');
+      if (url) {
+        $('prod-image-url').value = url;
+        previewProductImage(url);
+        showToast('Photo uploaded to Firebase Storage!');
+        return;
+      }
+    } catch (err) {
+      console.warn('Storage upload fallback to local compress:', err);
+    }
+  }
   const reader = new FileReader();
   reader.onload = (e) => {
     const img = new Image();
@@ -852,7 +960,7 @@ function handleImageUpload(file) {
       const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
       $('prod-image-url').value = dataUrl;
       previewProductImage(dataUrl);
-      showToast('Photo uploaded & compressed');
+      showToast('Photo compressed & ready');
     };
     img.src = e.target.result;
   };
@@ -862,11 +970,15 @@ function handleImageUpload(file) {
 async function saveProductForm(e) {
   e.preventDefault();
   const id = $('prod-id').value;
+  const rawQty = $('prod-stock-qty')?.value;
+  const stockQty = rawQty !== undefined && rawQty !== '' ? Math.max(0, Number(rawQty) || 0) : null;
+
   const payload = {
     name: $('prod-name').value.trim(),
     price: Number($('prod-price').value) || 0,
     category: $('prod-category').value.trim() || 'Other',
-    inStock: $('prod-stock').value === 'true',
+    stockQty,
+    inStock: stockQty !== null ? stockQty > 0 && $('prod-stock').value === 'true' : $('prod-stock').value === 'true',
     description: $('prod-desc').value.trim(),
     image: $('prod-image-url').value.trim(),
     updatedAt: USE_FIREBASE && fbApi ? fbApi.serverTimestamp() : Date.now()
@@ -1010,6 +1122,7 @@ function renderAdminOrders() {
             <p><strong>Phone:</strong> ${escapeHtml(o.customerPhone)}</p>
             <p><strong>Address:</strong> ${escapeHtml(o.customerAddress)}, ${escapeHtml(o.customerCity)}</p>
             <p><strong>Payment:</strong> ${escapeHtml(o.paymentMethod)}</p>
+            ${o.paymentSlipUrl ? `<a class="slip-link" href="${escapeHtml(o.paymentSlipUrl)}" target="_blank" rel="noopener">📎 View Payment Slip</a>` : ''}
             ${o.notes ? `<p><strong>Notes:</strong> ${escapeHtml(o.notes)}</p>` : ''}
           </div>
           <div class="order-items-panel">
@@ -1379,6 +1492,10 @@ function bindEvents() {
   $('proceed-checkout-btn')?.addEventListener('click', openCheckoutModal);
   document.querySelectorAll('input[name="payment-method"]').forEach((r) => {
     r.addEventListener('change', toggleBankDetails);
+  });
+  $('cust-bank-slip')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    setText('cust-bank-slip-status', f ? `Selected: ${f.name}` : '');
   });
   $('btn-place-website-order')?.addEventListener('click', () => submitOrder('Website'));
   $('btn-place-whatsapp-order')?.addEventListener('click', () => submitOrder('WhatsApp'));
