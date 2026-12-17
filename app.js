@@ -1,6 +1,6 @@
 // ============================================================
 // Miromi Group Online Store — Main Application (ES Module)
-// Secure Firebase Email/Password Admin Auth + Existing `products` Schema
+// Phase 1 Upgraded: Sort, Filter, Track Order, CSV, Print Invoice
 // ============================================================
 
 import { firebaseConfig, USE_FIREBASE_EMAIL_AUTH, isFirebaseConfigured } from './firebase-config.js';
@@ -26,6 +26,10 @@ let orders = [];
 let cart = [];
 let activeCategory = 'All';
 let searchQuery = '';
+let sortBy = 'newest';
+let inStockOnly = false;
+let adminOrderSearch = '';
+let adminOrderStatusFilter = 'All';
 let selectedDetailProduct = null;
 let detailQty = 1;
 let lastConfirmedOrderMessage = '';
@@ -36,7 +40,7 @@ let storeSettings = {
   bankName: 'Commercial Bank of Ceylon',
   bankAccName: 'Miromi Group',
   bankAccNo: 'Please confirm via WhatsApp',
-  bankBranch: 'Colombo',
+  bankBranch: 'Nikaweratiya',
   adminPin: '1234'
 };
 
@@ -405,13 +409,20 @@ function renderProductGrid() {
   const q = searchQuery.trim().toLowerCase();
   const filtered = products.filter((p) => {
     const matchCat = activeCategory === 'All' || (p.category || 'Other') === activeCategory;
+    const matchStock = !inStockOnly || p.inStock;
     const matchQ =
       !q ||
       p.name.toLowerCase().includes(q) ||
       (p.category || '').toLowerCase().includes(q) ||
       (p.description || '').toLowerCase().includes(q);
-    return matchCat && matchQ;
+    return matchCat && matchStock && matchQ;
   });
+
+  // Sort products
+  if (sortBy === 'price-asc') filtered.sort((a, b) => a.price - b.price);
+  else if (sortBy === 'price-desc') filtered.sort((a, b) => b.price - a.price);
+  else if (sortBy === 'name-asc') filtered.sort((a, b) => a.name.localeCompare(b.name));
+  else filtered.sort((a, b) => b.createdAtMs - a.createdAtMs);
 
   setText('product-count-label', `Showing ${filtered.length} product${filtered.length === 1 ? '' : 's'}`);
 
@@ -942,16 +953,32 @@ function confirmDeleteProduct(id) {
   openOverlay('confirm-dialog-modal');
 }
 
+function getFilteredAdminOrders() {
+  const q = adminOrderSearch.trim().toLowerCase();
+  return orders.filter((o) => {
+    const matchStatus = adminOrderStatusFilter === 'All' || o.status === adminOrderStatusFilter;
+    const matchQ =
+      !q ||
+      String(o.orderRef || '').toLowerCase().includes(q) ||
+      String(o.customerName || '').toLowerCase().includes(q) ||
+      String(o.customerPhone || '').toLowerCase().includes(q) ||
+      String(o.customerCity || '').toLowerCase().includes(q);
+    return matchStatus && matchQ;
+  });
+}
+
 function renderAdminOrders() {
   const container = $('admin-orders-list');
   if (!container) return;
 
-  if (!orders.length) {
-    container.innerHTML = `<div class="admin-card text-center muted">No customer orders yet.</div>`;
+  const filteredOrders = getFilteredAdminOrders();
+
+  if (!filteredOrders.length) {
+    container.innerHTML = `<div class="admin-card text-center muted">${orders.length ? 'No orders match your search/filter.' : 'No customer orders yet.'}</div>`;
     return;
   }
 
-  container.innerHTML = orders
+  container.innerHTML = filteredOrders
     .map((o) => {
       const dateStr = o.createdAtMs ? new Date(o.createdAtMs).toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' }) : '';
       const fee = Number(o.deliveryFee) || 0;
@@ -1006,6 +1033,7 @@ function renderAdminOrders() {
             <button type="button" class="btn btn-dark btn-xs" data-save-fee="${escapeHtml(o.id)}">Save Fee</button>
           </div>
           <div class="btn-row">
+            <button type="button" class="btn btn-outline btn-xs" data-print-order="${escapeHtml(o.id)}">🖨 Print</button>
             <button type="button" class="btn btn-emerald btn-xs" data-wa-cust="${escapeHtml(o.id)}">💬 WhatsApp Customer</button>
             <button type="button" class="btn btn-danger btn-xs" data-del-order="${escapeHtml(o.id)}">Delete</button>
           </div>
@@ -1023,6 +1051,9 @@ function renderAdminOrders() {
       const fee = Number($(`del-fee-${id}`)?.value) || 0;
       updateOrderField(id, { deliveryFee: fee }, 'Delivery fee saved!');
     })
+  );
+  container.querySelectorAll('[data-print-order]').forEach((btn) =>
+    btn.addEventListener('click', () => printOrderInvoice(btn.dataset.printOrder))
   );
   container.querySelectorAll('[data-wa-cust]').forEach((btn) =>
     btn.addEventListener('click', () => whatsappCustomer(btn.dataset.waCust))
@@ -1088,6 +1119,125 @@ function whatsappCustomer(orderId) {
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
+// ============================================================
+// Phase 1 Features: Print Invoice, CSV Export & Order Tracking
+// ============================================================
+function printOrderInvoice(orderId) {
+  const o = orders.find((item) => item.id === orderId);
+  if (!o) return;
+  const fee = Number(o.deliveryFee) || 0;
+  const total = (Number(o.subtotal) || 0) + fee;
+  const rows = (o.items || [])
+    .map(
+      (i) =>
+        `<tr><td>${escapeHtml(i.name)}</td><td style="text-align:center;">${i.qty}</td><td style="text-align:right;">${formatLKR(i.price)}</td><td style="text-align:right;">${formatLKR(i.price * i.qty)}</td></tr>`
+    )
+    .join('');
+
+  const win = window.open('', '_blank', 'width=760,height=650');
+  if (!win) {
+    showToast('Popup blocked. Please allow popups to print.', 'error');
+    return;
+  }
+  win.document.write(`<!DOCTYPE html><html><head><title>Invoice ${escapeHtml(o.orderRef)}</title>
+    <style>
+      body{font-family:Arial,sans-serif;padding:28px;color:#0f172a;}
+      h1{margin:0;color:#0284c7;} .meta{margin:16px 0;font-size:14px;line-height:1.6;}
+      table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px;}
+      th,td{border:1px solid #cbd5e1;padding:8px;} th{background:#f1f5f9;text-align:left;}
+      .totals{margin-top:16px;text-align:right;font-size:14px;line-height:1.8;}
+      .grand{font-size:17px;font-weight:bold;color:#0369a1;}
+      @media print{button{display:none;}}
+    </style></head><body>
+    <h1>Miromi Group</h1>
+    <p style="margin:4px 0 0;font-size:13px;color:#475569;">Pure Water Solutions &amp; Essentials • Nikaweratiya, Sri Lanka • ${escapeHtml(storeSettings.whatsappNumber)}</p>
+    <hr style="margin:14px 0;border:none;border-top:1px solid #cbd5e1;">
+    <div class="meta">
+      <strong>Order ID:</strong> ${escapeHtml(o.orderRef)}<br>
+      <strong>Customer:</strong> ${escapeHtml(o.customerName)} (${escapeHtml(o.customerPhone)})<br>
+      <strong>Address:</strong> ${escapeHtml(o.customerAddress)}, ${escapeHtml(o.customerCity)}<br>
+      <strong>Payment:</strong> ${escapeHtml(o.paymentMethod)} | <strong>Status:</strong> ${escapeHtml(o.status)}
+    </div>
+    <table><thead><tr><th>Item</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Unit Price</th><th style="text-align:right;">Total</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="totals">
+      Subtotal: ${formatLKR(o.subtotal)}<br>
+      Delivery Fee: ${fee > 0 ? formatLKR(fee) : 'To be confirmed'}<br>
+      <span class="grand">Grand Total: ${formatLKR(total)}</span>
+    </div>
+    <button onclick="window.print()" style="margin-top:20px;padding:8px 18px;cursor:pointer;">Print Invoice</button>
+    </body></html>`);
+  win.document.close();
+}
+
+function exportOrdersCSV() {
+  const list = getFilteredAdminOrders();
+  if (!list.length) {
+    showToast('No orders to export.', 'info');
+    return;
+  }
+  const headers = ['Order ID', 'Date', 'Customer Name', 'Phone', 'City', 'Address', 'Payment Method', 'Status', 'Subtotal (LKR)', 'Delivery Fee (LKR)', 'Grand Total (LKR)'];
+  const csvRows = [headers.join(',')];
+  list.forEach((o) => {
+    const dateStr = o.createdAtMs ? new Date(o.createdAtMs).toLocaleDateString('en-LK') : '';
+    const fee = Number(o.deliveryFee) || 0;
+    const total = (Number(o.subtotal) || 0) + fee;
+    const cols = [o.orderRef, dateStr, o.customerName, o.customerPhone, o.customerCity, o.customerAddress, o.paymentMethod, o.status, o.subtotal, fee, total];
+    csvRows.push(cols.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','));
+  });
+  const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `miromi-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  showToast('Orders exported to CSV!');
+}
+
+async function handleTrackOrder(e) {
+  e.preventDefault();
+  const orderId = $('track-order-id').value.trim().toUpperCase();
+  const phoneDigits = $('track-order-phone').value.replace(/[^0-9]/g, '').slice(-9);
+  const resBox = $('track-order-result');
+  resBox.classList.remove('hidden');
+  resBox.innerHTML = '<p class="muted-sm">Searching...</p>';
+
+  let match = null;
+  if (USE_FIREBASE && fbDb) {
+    try {
+      const q = fbApi.query(fbApi.collection(fbDb, 'orders'), fbApi.where('orderRef', '==', orderId));
+      const snap = await fbApi.getDocs(q);
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        const storedDigits = String(d.customerPhone || '').replace(/[^0-9]/g, '').slice(-9);
+        if (storedDigits && storedDigits === phoneDigits) match = d;
+      });
+    } catch (err) {
+      console.warn('Track order error:', err);
+    }
+  } else {
+    match = orders.find((o) => {
+      const storedDigits = String(o.customerPhone || '').replace(/[^0-9]/g, '').slice(-9);
+      return String(o.orderRef || '').toUpperCase() === orderId && storedDigits === phoneDigits;
+    });
+  }
+
+  if (!match) {
+    resBox.innerHTML = '<p style="color:#be123c;font-weight:600;">No matching order found. Please check your Order ID and phone number.</p>';
+    return;
+  }
+
+  const fee = Number(match.deliveryFee) || 0;
+  const total = (Number(match.subtotal) || 0) + fee;
+  resBox.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong style="font-family:monospace;">${escapeHtml(match.orderRef)}</strong>
+      <span class="track-status-pill">${escapeHtml(match.status || 'Pending')}</span>
+    </div>
+    <p><strong>Customer:</strong> ${escapeHtml(match.customerName)}</p>
+    <p><strong>Delivery Fee:</strong> ${fee > 0 ? formatLKR(fee) : 'To be confirmed'}</p>
+    <p><strong>Total Amount:</strong> <strong class="text-primary">${formatLKR(total)}</strong></p>
+  `;
+}
+
 async function saveStoreSettings(e) {
   e.preventDefault();
   const updated = {
@@ -1123,6 +1273,20 @@ function bindEvents() {
     btn.addEventListener('click', () => closeOverlay(btn.dataset.closeModal));
   });
 
+  // Close modals/drawers on ESC key or clicking outside backdrop
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-overlay:not(.hidden), .drawer-overlay:not(.hidden)').forEach((el) => {
+        el.classList.add('hidden');
+      });
+    }
+  });
+  document.querySelectorAll('.modal-overlay, .drawer-overlay').forEach((overlay) => {
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.classList.add('hidden');
+    });
+  });
+
   const onSearch = (e) => {
     searchQuery = e.target.value;
     if ($('search-input-desktop')) $('search-input-desktop').value = searchQuery;
@@ -1132,20 +1296,36 @@ function bindEvents() {
   $('search-input-desktop')?.addEventListener('input', onSearch);
   $('search-input-mobile')?.addEventListener('input', onSearch);
 
+  // Sort & In-Stock filter
+  $('sort-products')?.addEventListener('change', (e) => {
+    sortBy = e.target.value;
+    renderProductGrid();
+  });
+  $('filter-instock-only')?.addEventListener('change', (e) => {
+    inStockOnly = e.target.checked;
+    renderProductGrid();
+  });
+
   const resetFilters = () => {
     activeCategory = 'All';
     searchQuery = '';
+    sortBy = 'newest';
+    inStockOnly = false;
     if ($('search-input-desktop')) $('search-input-desktop').value = '';
     if ($('search-input-mobile')) $('search-input-mobile').value = '';
+    if ($('sort-products')) $('sort-products').value = 'newest';
+    if ($('filter-instock-only')) $('filter-instock-only').checked = false;
     renderStorefront();
   };
   $('brand-reset-btn')?.addEventListener('click', resetFilters);
   $('empty-reset-btn')?.addEventListener('click', resetFilters);
 
-  $('hero-whatsapp-btn')?.addEventListener('click', () => {
+  const openWaInquiry = () => {
     const msg = 'Hello Miromi Group! I would like to inquire about your products.';
     window.open(`https://wa.me/${formatWhatsAppPhone(storeSettings.whatsappNumber)}?text=${encodeURIComponent(msg)}`, '_blank');
-  });
+  };
+  $('hero-whatsapp-btn')?.addEventListener('click', openWaInquiry);
+  $('floating-wa-btn')?.addEventListener('click', openWaInquiry);
 
   // Contact Us Direct WhatsApp & Form
   $('contact-direct-wa-btn')?.addEventListener('click', () => {
@@ -1165,6 +1345,12 @@ function bindEvents() {
     e.target.reset();
     showToast('Opening WhatsApp with your message!');
   });
+
+  // Order Tracking
+  const openTrack = () => openOverlay('track-order-modal');
+  $('open-track-order-btn')?.addEventListener('click', openTrack);
+  $('open-track-order-mobile-btn')?.addEventListener('click', openTrack);
+  $('track-order-form')?.addEventListener('submit', handleTrackOrder);
 
   $('detail-qty-minus')?.addEventListener('click', () => {
     detailQty = Math.max(1, detailQty - 1);
@@ -1253,6 +1439,17 @@ function bindEvents() {
   document.querySelectorAll('.admin-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchAdminTab(btn.dataset.adminTab));
   });
+
+  // Admin Orders Search, Filter & CSV Export
+  $('admin-order-search')?.addEventListener('input', (e) => {
+    adminOrderSearch = e.target.value;
+    renderAdminOrders();
+  });
+  $('admin-order-status-filter')?.addEventListener('change', (e) => {
+    adminOrderStatusFilter = e.target.value;
+    renderAdminOrders();
+  });
+  $('export-orders-csv-btn')?.addEventListener('click', exportOrdersCSV);
 
   $('quick-add-product-btn')?.addEventListener('click', () => openProductFormModal());
   $('add-product-btn')?.addEventListener('click', () => openProductFormModal());
