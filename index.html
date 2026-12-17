@@ -2,6 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <!-- Open Graph / Social Share Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Miromi Group | Online Store" />
+  <meta property="og:description" content="Genuine RO Water Filters, Replacement Cartridges & Everyday Essentials in Sri Lanka. Island-wide Delivery & COD." />
+  <meta property="og:site_name" content="Miromi Group" />
+  <meta name="theme-color" content="#0284c7" />
+  
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Miromi Group | Online Store</title>
   <meta name="description" content="Miromi Group Online Store — Quality Water Filters, Accessories & Everyday Products in Sri Lanka." />
@@ -53,11 +60,13 @@
           </div>
         </div>
 
+        
         <!-- Navigation Links (Desktop) -->
         <nav class="main-nav desktop-only">
           <a href="#products-section" class="nav-link">Products</a>
           <a href="#about-section" class="nav-link">About Us</a>
           <a href="#contact-section" class="nav-link">Contact Us</a>
+          <button type="button" class="nav-link nav-link-btn" id="open-track-order-btn">Track Order</button>
         </nav>
 
         <!-- Desktop Search -->
@@ -97,6 +106,7 @@
           <a href="#products-section">Products</a>
           <a href="#about-section">About Us</a>
           <a href="#contact-section">Contact Us</a>
+          <button type="button" class="nav-link-btn" id="open-track-order-mobile-btn">Track Order</button>
         </div>
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -153,7 +163,19 @@
 
       <div class="catalog-toolbar">
         <div id="category-pills" class="category-pills"></div>
-        <p id="product-count-label" class="count-label">Showing 0 products</p>
+        <div class="catalog-controls">
+          <label class="instock-toggle">
+            <input type="checkbox" id="filter-instock-only" />
+            <span>In Stock Only</span>
+          </label>
+          <select id="sort-products" class="sort-select" aria-label="Sort products">
+            <option value="newest">Sort: Newest</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+            <option value="name-asc">Name: A to Z</option>
+          </select>
+          <p id="product-count-label" class="count-label">Showing 0 products</p>
+        </div>
       </div>
 
       <div id="product-grid" class="product-grid"></div>
@@ -635,14 +657,29 @@
         <div id="admin-products-list" class="admin-products-grid"></div>
       </section>
 
+   
       <!-- TAB 3: ORDERS -->
       <section id="admin-tab-orders" class="admin-tab-content hidden">
         <div class="section-head">
           <div>
             <h2>Customer Orders</h2>
-            <p class="muted-sm">Confirm delivery fees, update statuses, and WhatsApp customers.</p>
+            <p class="muted-sm">Confirm delivery fees, update statuses, print invoices, and WhatsApp customers.</p>
           </div>
+          <button type="button" id="export-orders-csv-btn" class="btn btn-outline btn-sm">⬇ Export CSV</button>
         </div>
+
+        <div class="admin-orders-toolbar mb-16">
+          <input type="text" id="admin-order-search" class="admin-search-input" placeholder="Search by Order ID, Name, Phone or City..." />
+          <select id="admin-order-status-filter" class="sort-select">
+            <option value="All">All Statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="Dispatched">Dispatched</option>
+            <option value="Delivered">Delivered</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+
         <div id="admin-orders-list" class="admin-orders-stack"></div>
       </section>
 
@@ -782,6 +819,43 @@
     </div>
   </div>
 
+  
+  <!-- ==================== ORDER TRACKING MODAL ==================== -->
+  <div id="track-order-modal" class="modal-overlay hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3>Track Your Order</h3>
+          <p class="muted-sm">Enter your Order ID and Mobile Number</p>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="track-order-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="track-order-form" class="form-stack">
+          <div class="grid-2">
+            <div class="field">
+              <label for="track-order-id">Order ID *</label>
+              <input type="text" id="track-order-id" required placeholder="e.g. MG-123456" />
+            </div>
+            <div class="field">
+              <label for="track-order-phone">Mobile Number *</label>
+              <input type="tel" id="track-order-phone" required placeholder="e.g. 077 123 4567" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Check Order Status</button>
+        </form>
+
+        <div id="track-order-result" class="track-result hidden mt-16"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating WhatsApp Button -->
+  <button type="button" id="floating-wa-btn" class="floating-wa-btn" title="Chat with us on WhatsApp" aria-label="Chat on WhatsApp">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.82 14.01c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.91-1.26-4.81-4.19-4.96-4.38-.14-.2-1.18-1.57-1.18-2.99 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2.01.89 2.15.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.14.46.12.63-.07.17-.2.73-.85.92-1.14.19-.29.39-.24.65-.15.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38z"/>
+    </svg>
+  </button>
   <!-- Main Application Script -->
   <script type="module" src="app.js"></script>
 </body>
