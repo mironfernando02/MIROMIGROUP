@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Miromi Group | Online Store</title>
+  <meta name="description" content="Miromi Group Online Store — Quality Water Filters, Accessories & Everyday Products in Sri Lanka." />
+
   <!-- Open Graph / Social Share Preview -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Miromi Group | Online Store" />
   <meta property="og:description" content="Genuine RO Water Filters, Replacement Cartridges & Everyday Essentials in Sri Lanka. Island-wide Delivery & COD." />
   <meta property="og:site_name" content="Miromi Group" />
   <meta name="theme-color" content="#0284c7" />
-  
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Miromi Group | Online Store</title>
-  <meta name="description" content="Miromi Group Online Store — Quality Water Filters, Accessories & Everyday Products in Sri Lanka." />
 
   <!-- Inline SVG Favicon -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230284c7'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='34' font-weight='800' fill='white' font-family='sans-serif'%3EM%3C/text%3E%3C/svg%3E" />
@@ -60,7 +60,6 @@
           </div>
         </div>
 
-        
         <!-- Navigation Links (Desktop) -->
         <nav class="main-nav desktop-only">
           <a href="#products-section" class="nav-link">Products</a>
@@ -422,6 +421,12 @@
           </div>
         </div>
       </div>
+
+      <!-- Phase 2: Related Products -->
+      <div id="related-products-wrap" class="related-wrap hidden">
+        <h4>Related Products</h4>
+        <div id="related-products-grid" class="related-grid"></div>
+      </div>
     </div>
   </div>
 
@@ -516,7 +521,12 @@
           <p><span>Account Name:</span> <strong id="bank-display-accname">-</strong></p>
           <p><span>Account No:</span> <strong id="bank-display-accno">-</strong></p>
           <p><span>Branch:</span> <strong id="bank-display-branch">-</strong></p>
-          <p class="bank-hint">Please share the payment slip via WhatsApp after placing your order.</p>
+          <div class="field mt-8">
+            <label for="cust-bank-slip">Upload Payment Slip (Optional)</label>
+            <input type="file" id="cust-bank-slip" accept="image/*" />
+            <p id="cust-bank-slip-status" class="muted-xs mt-4"></p>
+          </div>
+          <p class="bank-hint">You can upload the slip here or share it via WhatsApp after placing your order.</p>
         </div>
 
         <div class="field">
@@ -657,7 +667,6 @@
         <div id="admin-products-list" class="admin-products-grid"></div>
       </section>
 
-   
       <!-- TAB 3: ORDERS -->
       <section id="admin-tab-orders" class="admin-tab-content hidden">
         <div class="section-head">
@@ -724,7 +733,7 @@
                 </div>
                 <div class="field">
                   <label for="set-bank-branch">Branch</label>
-                  <input type="text" id="set-bank-branch" placeholder="e.g. Nugegoda Branch" />
+                  <input type="text" id="set-bank-branch" placeholder="e.g. Nikaweratiya" />
                 </div>
               </div>
             </div>
@@ -760,23 +769,29 @@
             <input type="number" id="prod-price" required min="0" step="1" placeholder="e.g. 12500" />
           </div>
           <div class="field">
+            <label for="prod-stock-qty">Stock Quantity</label>
+            <input type="number" id="prod-stock-qty" min="0" step="1" placeholder="e.g. 10 (0 = Out of Stock)" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
             <label for="prod-stock">Stock Status</label>
             <select id="prod-stock">
               <option value="true">In Stock</option>
               <option value="false">Out of Stock</option>
             </select>
           </div>
-        </div>
-
-        <div class="field">
-          <label for="prod-category">Category *</label>
-          <input type="text" id="prod-category" list="category-suggestions" required placeholder="Select or type a category" />
-          <datalist id="category-suggestions">
-            <option value="Water Filters"></option>
-            <option value="Filter Accessories"></option>
-            <option value="Home & Kitchen"></option>
-            <option value="Other"></option>
-          </datalist>
+          <div class="field">
+            <label for="prod-category">Category *</label>
+            <input type="text" id="prod-category" list="category-suggestions" required placeholder="Select or type a category" />
+            <datalist id="category-suggestions">
+              <option value="Water Filters"></option>
+              <option value="Filter Accessories"></option>
+              <option value="Home & Kitchen"></option>
+              <option value="Other"></option>
+            </datalist>
+          </div>
         </div>
 
         <div class="field">
@@ -819,7 +834,6 @@
     </div>
   </div>
 
-  
   <!-- ==================== ORDER TRACKING MODAL ==================== -->
   <div id="track-order-modal" class="modal-overlay hidden">
     <div class="modal-card modal-md">
@@ -856,6 +870,7 @@
       <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.82 14.01c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.91-1.26-4.81-4.19-4.96-4.38-.14-.2-1.18-1.57-1.18-2.99 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2.01.89 2.15.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.14.46.12.63-.07.17-.2.73-.85.92-1.14.19-.29.39-.24.65-.15.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38z"/>
     </svg>
   </button>
+
   <!-- Main Application Script -->
   <script type="module" src="app.js"></script>
 </body>
