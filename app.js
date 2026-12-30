@@ -1576,7 +1576,53 @@ function bindEvents() {
   $('product-form')?.addEventListener('submit', saveProductForm);
   $('admin-settings-form')?.addEventListener('submit', saveStoreSettings);
 }
+// ============================================================
+// Dynamic SEO: Inject Google Product Schema (JSON-LD)
+// ============================================================
+function injectProductSchema(productList) {
+  if (!productList || !productList.length) return;
 
+  const existing = document.getElementById('dynamic-product-schema');
+  if (existing) existing.remove();
+
+  const itemListElement = productList.map((p, index) => ({
+    "@type": "ListItem",
+    "position": index + 1,
+    "item": {
+      "@type": "Product",
+      "name": p.name,
+      "image": p.image || "https://miromigroup.com/og-banner.jpg",
+      "description": p.description || `${p.name} available at Miromi Group Sri Lanka.`,
+      "category": p.category || "Water Filters",
+      "offers": {
+        "@type": "Offer",
+        "url": "https://miromigroup.com/#products-section",
+        "priceCurrency": "LKR",
+        "price": Number(p.price) || 0,
+        "availability": p.inStock
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+        "seller": {
+          "@type": "Organization",
+          "name": "Miromi Group"
+        }
+      }
+    }
+  }));
+
+  const schemaData = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "name": "Water Filters, RO Purifiers & Accessories Sri Lanka",
+    "itemListElement": itemListElement
+  };
+
+  const script = document.createElement('script');
+  script.id = 'dynamic-product-schema';
+  script.type = 'application/ld+json';
+  script.textContent = JSON.stringify(schemaData);
+  document.head.appendChild(script);
+}
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
 } else {
