@@ -379,6 +379,7 @@ function applySettingsToUI() {
 function renderStorefront() {
   renderCategoryPills();
   renderProductGrid();
+  injectProductSchema(products);
 }
 
 function renderCategoryPills() {
